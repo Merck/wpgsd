@@ -43,6 +43,7 @@ Suggests:
     reshape2,
     rmarkdown,
     roxygen2,
+    simtrial (>= 1.1.0),
     testthat (>= 3.0.0),
     tidyr
 VignetteBuilder:

@@ -62,6 +62,14 @@ The interim has half the planned information and spends 20% of the
 one-sided alpha. The graph weights `w` split alpha between hypotheses.
 The allocation weights describe how participants are randomized.
 
+## A shared control and nested biomarker populations
+
+Open `vignette("shared-control-nested", package = "wpgsd")` for a
+fictional trial inspired by the general design of KEYNOTE-048. The
+example generates a new cohort with `simtrial`, tests progression-free
+survival once at interim and follows overall survival through the
+final analysis. It uses an original testing plan and no study data.
+
 ## Choosing inputs
 
 | Input | Interpretation |

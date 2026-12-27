@@ -1,5 +1,8 @@
 # wpgsd (development version)
 
+- A new shared-control vignette (#57) uses a fictional three-arm trial
+  with nested populations, one PFS analysis and two OS analyses.
+  It compares WPGSD and weighted Bonferroni on one simulated cohort.
 - `closed_test()` retains crossings of each local test across analyses.
   It rejects incomplete observations and excludes zero-spend tests.
 - `adjusted_seq_p()` returns local and adjusted sequential p-values and
