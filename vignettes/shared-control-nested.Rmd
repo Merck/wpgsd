@@ -18,76 +18,40 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", error = FALSE, fig.align = "center")
 ```
 
-> **Fictional trial and simulated data.** KEYNOTE-048 inspired the
-> three-arm structure and nested populations. This example uses a different
-> design, testing plan and dataset. No KEYNOTE-048 patient data or efficacy
-> results were used. The simulated findings cannot support conclusions
-> about the treatments in the published study.
+> **Fictional trial and simulated data.** We use the 14 hypotheses and
+> 18 arrows in [Figure S1 of the KEYNOTE-048 appendix](https://ars.els-cdn.com/content/image/1-s2.0-S0140673619325917-mmc1.pdf#page=10).
+> We change the starting alpha allocations and the probabilities on
+> every branch that splits alpha. The regimens, biomarker, randomization,
+> analysis schedule and data are illustrative. No patient data or efficacy
+> results from KEYNOTE-048 enter the example.
 
 Can a smaller p-value fail to support a claim when a larger one succeeds?
-In this example the answer depends on which other hypotheses must also be
-rejected. We follow two experimental regimens, A and B, through a single
-analysis of progression-free survival (PFS) and two analyses of overall
-survival (OS).
-
-## What changed from the published trial?
-
-The [primary KEYNOTE-048 report](https://pubmed.ncbi.nlm.nih.gov/31679945/)
-describes a randomized phase 3 trial in recurrent or metastatic head and
-neck squamous cell carcinoma [@burtness2019keynote048].
-
-| Feature | Published KEYNOTE-048 | Fictional example |
-|:---|:---|:---|
-| Comparisons | Pembrolizumab alone or with chemotherapy, each versus cetuximab with chemotherapy | A and B each versus a common control |
-| Allocation | 1:1:1 | 1:1:2, with control last |
-| Populations | PD-L1 combined positive score at least 20, at least 1, and total | An invented marker with High, Positive and All populations |
-| Hypotheses | 12 superiority and two OS noninferiority hypotheses | Six PFS and six OS superiority hypotheses |
-| Timing | Two interim analyses and a final analysis, with completion varying by hypothesis | PFS once at interim, OS at interim and final |
-
-The marker has three mutually exclusive strata. High accounts for 25%,
-Middle for 35% and Low for 40% of the planned population. Positive
-includes High and Middle. All includes everyone. A High participant in
-the control arm contributes to all six comparisons at a given cut.
-
-## What can be tested at each look?
-
-The **interim** occurs at 360 deaths pooled across all three arms.
-Freeze the PFS analysis at that calendar date using all PFS events so far.
-At 600 deaths, analyze **only OS**. Every comparison at a given look uses
-the same calendar cutoff, even if its event count differs from plan.
-
-We divide a one-sided familywise error budget of 0.025 between two
-families before seeing any outcomes. PFS receives 0.005 and OS receives
-0.020. Each family uses closed testing. If each family's local tests
-control its assigned level under the assumed null model, the union bound
-limits the probability of any false rejection to 0.025 regardless of
-dependence between endpoints. The cost of this simple choice is that
-unused PFS alpha cannot transfer to OS.
-
-| Look | Pooled deaths | Cumulative PFS alpha | Cumulative OS alpha |
-|:---|---:|:---|---:|
-| Interim | 360 | 0.005, testing complete | 0.00432 |
-| Final | 600 | No further test | 0.02000 |
-
-OS uses the power spending function $0.020\,t^3$ with planned
-information fractions 0.60 and 1. The PFS analysis uses its full
-budget at its only look. These cumulative amounts describe each local
-intersection test. Individual nominal cutoffs depend on the graph and
-the correlation matrix.
+We follow two experimental regimens, A and B, through a single analysis
+of progression-free survival (PFS) and two analyses of overall survival
+(OS). The answer depends on which hypotheses can receive alpha.
 
 ## Which claims have priority?
 
-Use a separate copy of the following graph for each endpoint. Within
-either family, H1 to H3 compare A with control and H4 to H6 compare B
-with control. Each one-sided test asks whether the experimental regimen
-improves that endpoint in the specified population. We give A a
-biomarker-first strategy. B can succeed in the full population even if
-the High population shows little evidence.
-The percentages are initial shares of that endpoint's alpha.
+The [primary KEYNOTE-048 report](https://pubmed.ncbi.nlm.nih.gov/31679945/)
+describes a randomized phase 3 trial in recurrent or metastatic head and
+neck squamous cell carcinoma [@burtness2019keynote048]. We follow the
+multiplicity strategy on pages 7 and 9 of its supplementary appendix
+and use the hypothesis numbers from the accompanying protocol.
+
+Read the four columns from top to bottom. PFS is on the outside and
+OS is in the middle. Each node compares the indicated regimen with
+control. **NI** denotes OS noninferiority in All, using a hazard ratio
+margin of 1.20 as in the protocol. The other 12 nodes test superiority.
+Green nodes share the initial one-sided alpha of 0.025. Each arrow
+shows the fraction transferred after rejection, before any other
+nodes have been removed.
+
+<details>
+<summary>Define the hypotheses, starting alpha, transitions and gMCPLite plot</summary>
 
 ```{r design}
 library(wpgsd)
-alpha <- c(PFS = .005, OS = .020)
+alpha <- .025
 events <- c(360, 600)
 info <- events / max(events)
 arms <- c("A", "B", "control")
@@ -95,48 +59,103 @@ allocation <- c(1, 1, 2)
 strata <- c("High", "Middle", "Low")
 prevalence <- c(.25, .35, .40)
 populations <- list(High = "High", Positive = c("High", "Middle"), All = strata)
+ids <- paste0("H", 1:14)
+pfs_id <- 1:6
+os_id <- 7:14
+ni <- c(9, 13)
+sup <- setdiff(os_id, ni)
 hyp <- data.frame(
-  id = paste0("H", 1:6),
-  arm = rep(arms[1:2], each = 3),
-  population = rep(names(populations), 2),
-  weight = c(.40, 0, 0, .25, 0, .35),
+  id = ids,
+  arm = rep(arms[c(1, 2, 1, 2)], c(3, 3, 4, 4)),
+  endpoint = rep(c("PFS", "OS"), c(6, 8)),
+  population = c(rep(names(populations), 2), rep(c(names(populations), "All"), 2)),
+  claim = ifelse(1:14 %in% ni, "NI", "Superiority"),
   stringsAsFactors = FALSE
 )
-w <- hyp$weight
-m <- matrix(0, 6, 6)
-m[cbind(1:6, c(2:6, 1))] <- 1
-```
-
-```{r graph, echo=FALSE, fig.width=7.2, fig.height=2.65, out.width="100%", fig.alt="Each arrow passes the full weight to the next node. A High starts at 40 percent, B High at 25 percent, and B All at 35 percent. The other nodes start at zero."}
-draw_graph <- function() {
-  old <- par(mar = rep(0, 4), xaxs = "i", yaxs = "i", family = "sans")
-  on.exit(par(old))
-  plot.new()
-  plot.window(xlim = c(0, 3), ylim = c(0, 2))
-  x <- c(.5, 1.5, 2.5, 2.5, 1.5, .5)
-  y <- rep(c(1.5, .5), each = 3)
-  dest <- c(2:6, 1)
-  dx <- sign(x[dest] - x) * .409
-  dy <- sign(y[dest] - y) * .36
-  arrows(x + dx, y + dy, x[dest] - dx, y[dest] - dy,
-         length = .08, col = "#485D6E", lwd = 1.6)
-  active <- w > 0
-  rect(x - .40, y - .34, x + .40, y + .34,
-       col = ifelse(active, "#08665E", "#EDF3F5"), border = NA)
-  ink <- ifelse(active, "white", "#263F4A")
-  text(x, y + .115, paste(hyp$id, hyp$arm, hyp$population, sep = "  "),
-       font = 2, cex = .88, col = ink)
-  text(x, y - .13, sprintf("%.0f%%", 100 * w), col = ink, cex = .92)
+initial <- setNames(numeric(14), ids)
+initial[c("H1", "H4", "H6", "H7", "H11", "H13")] <-
+  c(.002, .002, .001, .008, .006, .006)
+w <- initial / alpha
+m <- matrix(0, 14, 14, dimnames = list(ids, ids))
+# Follow the four vertical paths, then pass H3 to H7.
+for (path in list(1:3, 4:6, 7:10, 11:14)) {
+  m[cbind(head(path, -1), tail(path, -1))] <- 1
 }
-draw_graph()
+m["H3", "H7"] <- 1
+m["H6", c("H11", "H13")] <- c(.60, .40)
+m["H10", c("H1", "H11", "H13")] <- c(.10, .35, .55)
+m["H14", c("H4", "H7")] <- c(.15, .85)
+stopifnot(abs(sum(initial) - alpha) < 1e-12, max(abs(rowSums(m) - 1)) < 1e-12,
+          all(diag(m) == 0), all(m >= 0), sum(m > 0) == 18)
+
+label <- paste0(ids, "  ", hyp$arm, " ", hyp$endpoint, "\n", hyp$population,
+                ifelse(hyp$claim == "NI", " NI", ""))
+graph <- gMCPLite::hGraph(
+  nHypotheses = 14, nameHypotheses = label, alphaHypotheses = initial, m = m,
+  x = rep(c(0, 9, 3, 6), c(3, 3, 4, 4)),
+  y = c(rep(c(6, 4.15, 0), 2), rep(c(6, 4.15, 1.85, 0), 2)),
+  fill = 1 + (initial > 0), palette = c("#E6EEF3", "#89DFCA"),
+  halfWid = .84, halfHgt = .6, trhw = .19, trhh = .14, offset = 0,
+  trprop = .36, size = 3.9, boxtextsize = 3.15, arrowsize = .014
+)
 ```
 
-Each arrow passes all available weight to the next remaining node.
-For example, removing H1 makes its 40% available to H2. Removing H6
-first adds 35% to H1. For each local intersection, the graph removes
-the hypotheses outside that intersection to determine its weights
-[@bretz2011graphical]. A zero starting weight can therefore become
-positive in a smaller intersection.
+</details>
+
+```{r graph, echo=FALSE, fig.width=9.6, fig.height=7.4, out.width="100%", fig.alt="Four testing paths for A and B. H1, H4, H6, H7, H11 and H13 start with alpha. H6, H10 and H14 split their transfers. The table below lists every arrow."}
+graph
+```
+
+For example, H13 starts with 0.006 for OS noninferiority of B in All.
+If H13 succeeds, its entire weight passes to H14, the
+corresponding superiority test. H14 sends 85% to H7 (A, OS, High) and
+15% to H4 (B, PFS, High). An arrow back to PFS can support a PFS
+decision only at interim.
+
+<details>
+<summary>Inspect all starting levels and transfers</summary>
+
+```{r transfers, echo=FALSE}
+outgoing <- apply(m, 1, function(row) {
+  j <- which(row > 0)
+  paste(sprintf("%s (%.0f%%)", ids[j], 100 * row[j]), collapse = ", ")
+})
+knitr::kable(data.frame(hyp, alpha = initial, transfers = outgoing), row.names = FALSE,
+  col.names = c("ID", "Arm", "Endpoint", "Population", "Claim", "Alpha", "Transfers"),
+  caption = "Illustrative initial graph. Transfers are fractions of the source node's alpha.")
+```
+
+</details>
+
+## What changed from the published trial?
+
+| Feature | Published KEYNOTE-048 | Fictional example |
+|:---|:---|:---|
+| Comparisons | Pembrolizumab alone or with chemotherapy, each versus cetuximab with chemotherapy | A and B each versus a common control |
+| Allocation | 1:1:1 | 1:1:2, with control last |
+| Populations | PD-L1 combined positive score at least 20, at least 1, and total | An invented marker with High, Positive and All populations |
+| Testing graph | Original allocations and transitions in Figure S1 | Same six starting nodes and all directed links, with new initial amounts and new splits at H6, H10 and H14 |
+| Timing | Two interim analyses and a final analysis, with completion varying by hypothesis | PFS once at interim, OS at interim and final |
+
+The marker has three mutually exclusive strata. High accounts for 25%,
+Middle for 35% and Low for 40% of the planned population. Positive
+includes High and Middle. All includes everyone. The experimental
+regimens each have half as many participants as the control.
+
+## What can be tested at each look?
+
+At **360 deaths** pooled across all three arms, use the same cutoff for
+all 14 tests. This is the only PFS analysis. At **600 deaths**, update
+only OS. The OS information fractions are fixed at 0.60 and 1 for
+this example. Each OS test or group of tests spends $t^3$ of its local
+level by information fraction $t$, so the interim share is 21.6%.
+The PFS tests use their entire local level at interim.
+
+The initial allocations total 0.005 for PFS and 0.020 for OS. Transfers
+connect both endpoints in **one family**. For example, removing H6
+increases H11 by 0.0006 and H13 by 0.0004 when all other nodes remain.
+We compute the weights separately for each intersection of hypotheses
+[@bretz2011graphical].
 
 ## Where do the correlations come from?
 
@@ -160,9 +179,10 @@ $$
 $$
 
 First compute the arm factor with `generate_corr()`. Combine it with the
-population factor, then add time only for OS. Within each analysis the
-order is A High, A Positive, A All, B High, B Positive, B All. PFS has a
-$6 \times 6$ matrix and OS has a $12 \times 12$ matrix.
+population factor, then add time for OS. The six superiority statistics
+at one look are ordered A High, A Positive, A All, B High, B Positive,
+B All. Their IDs are H1 through H6 for PFS and H7, H8, H10, H11, H12,
+H14 for OS. NI uses only its own correlation across looks.
 
 ```{r correlations}
 planned <- data.frame(
@@ -174,94 +194,155 @@ R_arm <- generate_corr(pair, type = "common_control", allocation = allocation)
 nested <- function(x) outer(x, x, pmin) / sqrt(outer(x, x))
 R_pop <- nested(cumsum(prevalence))
 R_time <- nested(info)
-label_matrix <- function(x, k) {
-  labs <- paste0(rep(hyp$id, k), "_A", rep(seq_len(k), each = 6))
-  dimnames(x) <- list(labs, labs)
-  x
-}
-R_pfs <- label_matrix(kronecker(R_arm, R_pop), 1)
-R_os <- label_matrix(kronecker(R_time, R_pfs), 2)
+R_same <- kronecker(R_arm, R_pop)
+R_os <- kronecker(R_time, R_same)
 ```
 
 ```{r check-correlations, include=FALSE}
 stopifnot(
-  all(dim(R_pfs) == c(6, 6)), all(dim(R_os) == c(12, 12)),
-  isSymmetric(R_os), isSymmetric(R_pfs),
+  all(dim(R_same) == c(6, 6)), all(dim(R_os) == c(12, 12)),
+  isSymmetric(R_os), isSymmetric(R_same),
   min(eigen(R_os, symmetric = TRUE, only.values = TRUE)$values) > 0,
   max(abs(diag(R_os) - 1)) < 1e-12,
-  abs(R_os["H1_A1", "H4_A1"] - 1/3) < 1e-12,
-  abs(R_os["H1_A1", "H2_A1"] - sqrt(.25/.60)) < 1e-12,
-  abs(R_os["H1_A1", "H1_A2"] - sqrt(.60)) < 1e-12,
-  abs(R_os["H1_A1", "H6_A2"] - sqrt(.25 * .60)/3) < 1e-12,
-  identical(unname(R_pfs), unname(R_os[1:6, 1:6]))
+  abs(R_os[1, 4] - 1/3) < 1e-12, abs(R_os[1, 2] - sqrt(.25/.60)) < 1e-12,
+  abs(R_os[1, 7] - sqrt(.60)) < 1e-12, abs(R_os[1, 12] - sqrt(.25 * .60)/3) < 1e-12
 )
 ```
 
 ```{r correlations-table, echo=FALSE}
-r <- R_pfs
-dimnames(r) <- list(hyp$id, hyp$id)
-knitr::kable(r, digits = 3, caption = "Planned null correlations at one look within either endpoint")
+r <- R_same
+dimnames(r) <- rep(list(paste(hyp$arm[pfs_id], hyp$population[pfs_id])), 2)
+knitr::kable(r, digits = 3, caption = "Planned null correlations among superiority tests at one look within either endpoint")
 ```
 
-Multiplying these factors requires proportional information. If event
-rates, dropout or accrual patterns vary by stratum under the null,
-replace the population shares with an appropriate information model.
-In particular, applying the overlapping-population formula directly to
-the total events in each pair of arms would give the wrong contribution
-from a shared control under unequal randomization.
+If event rates, dropout or accrual patterns vary by stratum under the
+null, replace the population shares with an appropriate information
+model. The overlapping-population formula applied directly to the total
+events in each pair of arms would give the wrong contribution from a
+shared control under unequal randomization.
 
-## How much does the correlation adjustment change the cutoffs?
+## How does the graph enter closed testing?
 
-Each family of six hypotheses has $2^6-1=63$ nonempty intersections.
-We calibrate each family twice using the same graph and spending times.
-Type 2 spends the overall local level with WPGSD [@anderson2022unified].
-Type 0 uses weighted Bonferroni with the same cubic spending shape.
-The seed fixes the random component of multivariate normal integration.
-Small differences in the last digits can occur across platforms.
+Each of the $2^{14}-1=16{,}383$ nonempty intersections gets a local
+test. Remove the nodes outside that intersection and redistribute
+their weights using the graph. `gMCPLite::generateWeights()` returns
+14 membership indicators followed by 14 updated weights per row.
+
+```{r weights}
+raw <- gMCPLite::generateWeights(m, w)
+member <- raw[, 1:14] == 1
+weights <- raw[, 14 + 1:14]
+colnames(weights) <- ids
+sets <- apply(member, 1, function(in_set) paste(ids[in_set], collapse = ", "))
+stopifnot(nrow(weights) == 2^14 - 1, all(weights[!member] == 0),
+          all(weights >= 0), max(abs(rowSums(weights) - 1)) < 1e-10)
+```
+
+We compare two ways to spend the **same graph weights**.
+
+- **Weighted Bonferroni** assigns each active hypothesis its own
+  fraction of 0.025 and accounts for repeated OS testing.
+- **Blockwise WPGSD** pools the active PFS superiority tests in one
+  block and the active OS superiority tests in a second block. Each
+  block receives 0.025 times the sum of its current weights.
+  Within each block we use WPGSD [@anderson2022unified] to account for
+  correlation. H9 and H13 each retain their own separate allocation.
+
+The four block levels sum to 0.025 in each intersection. If the local
+normal models and information times hold, the union bound across
+blocks controls the intersection error without specifying a PFS–OS
+correlation or a joint NI and superiority model. A claim requires
+rejection of **all 8,192** intersections containing it. Once an
+intersection crosses at interim it stays rejected.
+
+<details>
+<summary>Compute both sets of boundaries using wpgsd and the graph weights</summary>
+
+We use `find_astar()` to solve for the common multiplier of the
+within-block shares. At the final OS look the calculation includes
+the earlier boundaries. Zero denotes an inactive test and `NA` a node
+outside the intersection. Reusing calculations for identical weights
+avoids repeating thousands of numerical integrations.
 
 ```{r boundaries}
-calibrate <- function(method) {
-  list(
-    PFS = generate_bounds(
-      type = method, k = 1, w = w, m = m, corr = R_pfs,
-      alpha = alpha[["PFS"]], sf = gsDesign::sfPower, sfparm = 3, t = 1,
-      tol = 1e-7
-    ),
-    OS = generate_bounds(
-      type = method, k = 2, w = w, m = m, corr = R_os,
-      alpha = alpha[["OS"]], sf = gsDesign::sfPower, sfparm = 3, t = info,
-      tol = 1e-7
+# Calibrate one set of positive weights at one or two looks.
+local_limits <- function(v, corr, os) {
+  level <- alpha * sum(v)
+  share <- v / sum(v)
+  n <- length(v)
+  solve_limit <- function(target, sigma, prior = NULL) {
+    if (is.null(prior) && n == 1) return(target)
+    f <- function(x) find_astar(target, prior, x, share, sigma, abseps = 1e-7)
+    share * uniroot(f, c(0, target / max(share)), tol = 1e-8)$root
+  }
+  if (!os) return(rbind(solve_limit(level, corr), rep(0, n)))
+  first <- solve_limit(level * info[1]^3, corr[1:n, 1:n, drop = FALSE])
+  rbind(first, solve_limit(level, corr, first))
+}
+
+# Intersections with identical weights in a block use the same cutoffs.
+block_limits <- function(j, corr, os) {
+  v <- weights[, j, drop = FALSE]
+  key <- apply(v, 1, paste, collapse = "/")
+  rows <- which(!duplicated(key))
+  ans <- matrix(0, 2 * length(rows), length(j))
+  for (i in seq_along(rows)) {
+    a <- which(v[rows[i], ] > 0)
+    if (!length(a)) next
+    index <- if (os) c(a, a + length(j)) else a
+    ans[c(2 * i - 1, 2 * i), a] <- local_limits(
+      v[rows[i], a], corr[index, index, drop = FALSE], os
     )
-  )
+  }
+  # Return all interim rows followed by all final rows.
+  index <- match(key, key[rows])
+  ans[c(2 * index - 1, 2 * index), , drop = FALSE]
+}
+calibrate <- function(parametric) {
+  limits <- matrix(0, 2 * nrow(weights), 14, dimnames = list(NULL, ids))
+  if (parametric) {
+    limits[, pfs_id] <- block_limits(pfs_id, R_same, FALSE)
+    limits[, sup] <- block_limits(sup, R_os, TRUE)
+  } else {
+    limits[seq_len(nrow(weights)), pfs_id] <- alpha * weights[, pfs_id]
+  }
+  individual <- if (parametric) ni else os_id
+  for (j in individual) {
+    limits[, j] <- block_limits(j, R_time, TRUE)
+  }
+  limits[!rbind(member, member)] <- NA_real_
+  data.frame(Analysis = rep(1:2, each = nrow(weights)),
+             Hypotheses = rep(sets, 2), limits, stringsAsFactors = FALSE)
 }
 set.seed(57)
-parametric <- calibrate(2)
-bonferroni <- calibrate(0)
+bonferroni <- calibrate(FALSE)
+parametric <- calibrate(TRUE)
 ```
 
-For the intersection containing all six hypotheses, only H1, H4 and H6
-start with positive weight. The table compares their nominal one-sided
-p-value cutoffs. For OS the final cutoff accounts for the opportunity
-to reject at interim.
+</details>
 
-```{r cutoff-table, echo=FALSE}
-full <- paste(hyp$id, collapse = ", ")
+### What changes after H13 succeeds?
+
+Look at the intersection containing every node except H13. With H13
+removed, H14 receives its 0.006 allocation. The three active OS
+superiority tests are H7, H11 and H14. The two methods use the same
+graph, but WPGSD allows slightly larger nominal p-values because these
+tests are correlated.
+
+```{r cutoffs, echo=FALSE}
+without13 <- paste(ids[-13], collapse = ", ")
 cutoffs <- function(b, method) {
-  dat <- rbind(b$PFS[b$PFS$Hypotheses == full, ],
-               b$OS[b$OS$Hypotheses == full, ])
-  data.frame(
-    Analysis = c("PFS interim", "OS interim", "OS final"),
-    Method = method, dat[c("H1", "H4", "H6")]
-  )
+  x <- b[b$Hypotheses == without13, ]
+  data.frame(Look = c("Interim", "Final"), Method = method, x[c("H7", "H11", "H14")])
 }
-limits <- rbind(cutoffs(bonferroni, "Bonferroni"), cutoffs(parametric, "WPGSD"))
-knitr::kable(limits[c(1, 4, 2, 5, 3, 6), ], row.names = FALSE, digits = 6,
-             caption = "Fictional design. Local cutoffs for the full intersection")
+limits <- rbind(cutoffs(bonferroni, "Bonferroni"), cutoffs(parametric, "Blockwise WPGSD"))
+knitr::kable(limits[c(1, 3, 2, 4), ], row.names = FALSE, digits = 6,
+             caption = "One-sided nominal cutoffs for the intersection excluding only H13")
 ```
 
-The full intersection is only one of the 32 intersections containing
-each elementary hypothesis. A claim must pass every one of them.
-For OS, different intersections can cross at different looks.
+These cutoffs describe one intersection. Other intersections can be
+more restrictive. The seed fixes the random component of multivariate
+normal integration. Small numerical differences can occur across platforms.
 
 ## How are the data generated?
 
@@ -285,7 +366,7 @@ progression and death times are independent exponentials. The progression
 hazard is 1.25 times the death hazard. PFS ends at the earlier of death
 and progression. Each participant keeps the same enrollment, death and
 dropout times across endpoints. This simple model makes PFS and OS
-dependent even though their error budgets are separate. The example
+dependent. The example
 uses `simtrial` 1.1.0 and passes the planned 1/2 ratio explicitly to the
 counting-process method for each logrank test.
 
@@ -351,143 +432,157 @@ There is no final PFS dataset in this analysis.
 
 ## Which hypotheses are rejected?
 
-For each population we use a logrank test stratified by the original
-marker strata. Each arm comparison uses its planned experimental-to-control
-ratio of 1/2. Positive Z favors the experimental regimen, so the nominal
-p-value is the upper-tail probability. The same controls appear in both
-comparisons within each population.
+Superiority uses a stratified logrank test. Each comparison uses its
+planned experimental-to-control ratio of 1/2. For NI, we fit a Cox
+model stratified by marker and test whether the experimental-to-control
+hazard ratio is below 1.20. The treatment coefficient is a working
+common log hazard ratio across strata. Because the simulated effects
+vary by stratum, the NI test illustrates the procedure under a
+simplified model. A real design would need a justified margin and
+a prespecified estimand. Positive Z favors the experimental regimen.
 
-```{r logrank}
+<details>
+<summary>Calculate nominal p-values from the simulated cohort</summary>
+
+```{r nominal}
 compare <- function(cut, j) {
   group <- populations[[hyp$population[j]]]
   keep <- cut$stratum %in% group &
     cut$treatment %in% c(hyp$arm[j], "control")
   pair <- cut[keep, , drop = FALSE]
-  cp <- simtrial::counting_process(pair, arm = hyp$arm[j])
-  fit <- simtrial::wlr(cp, weight = simtrial::fh(0, 0), ratio = 1 / 2)
-  pnorm(fit$z, lower.tail = FALSE)
+  if (j %in% ni) {
+    strata <- survival::strata
+    pair$active <- as.integer(pair$treatment == hyp$arm[j])
+    fit <- survival::coxph(
+      survival::Surv(tte, event) ~ active + strata(stratum), data = pair
+    )
+    z <- (log(1.20) - coef(fit)[1]) / sqrt(vcov(fit)[1, 1])
+  } else {
+    cp <- simtrial::counting_process(pair, arm = hyp$arm[j])
+    z <- simtrial::wlr(cp, weight = simtrial::fh(0, 0), ratio = 1 / 2)$z
+  }
+  pnorm(z, lower.tail = FALSE)
 }
-measure <- function(cuts) {
-  p <- lapply(seq_len(nrow(hyp)), function(j) {
-    vapply(cuts, compare, numeric(1), j = j)
-  })
-  names(p) <- hyp$id
-  data.frame(Analysis = seq_along(cuts), p)
+measure <- function(cut, nodes) {
+  vapply(nodes, function(j) compare(cut, j), numeric(1))
 }
-obs <- list(PFS = measure(list(pfs_cut)), OS = measure(os_cuts))
+interim <- c(measure(pfs_cut, pfs_id), measure(os_cuts[[1]], os_id))
+final <- measure(os_cuts[[2]], os_id)
+obs <- data.frame(Analysis = 1:2, rbind(interim, c(rep(1, 6), final)))
+names(obs) <- c("Analysis", ids)
 ```
 
-Pass one row of PFS observations and two rows of OS observations to
-`closed_test()`. No second row of PFS observations or boundaries is needed.
+</details>
+
+```{r nominal-table, echo=FALSE}
+show_p <- function(x) format.pval(x, digits = 3, eps = 1e-6)
+p_table <- data.frame(hyp, Interim = show_p(interim),
+                      Final = c(rep("—", 6), show_p(final)))
+knitr::kable(p_table, row.names = FALSE,
+  col.names = c("ID", "Arm", "Endpoint", "Population", "Claim", "Interim", "Final"),
+  caption = "Simulated one-sided p-values. A dash indicates no scheduled analysis.")
+```
+
+`closed_test()` expects a rectangular table. The six final PFS entries
+are inert placeholders of 1 with zero boundaries. We keep each PFS
+decision fixed at interim, even if later OS results would complete
+the closure of a PFS hypothesis. An OS rejection at final cannot
+trigger a new PFS claim.
 
 ```{r decisions}
-decide <- function(b) {
-  list(PFS = closed_test(b$PFS, obs$PFS), OS = closed_test(b$OS, obs$OS))
+decide <- function(bounds, observed = obs) {
+  d <- closed_test(bounds, observed)
+  # Later OS crossings cannot change a PFS decision.
+  d[2, ids[pfs_id]] <- d[1, ids[pfs_id]]
+  d
 }
 wp <- decide(parametric)
 bonf <- decide(bonferroni)
 ```
 
-```{r nominal-table, echo=FALSE}
-p_table <- data.frame(
-  Test = hyp$id, Arm = hyp$arm, Population = hyp$population,
-  PFS = unlist(obs$PFS[1, hyp$id], use.names = FALSE),
-  OS1 = unlist(obs$OS[1, hyp$id], use.names = FALSE),
-  OS2 = unlist(obs$OS[2, hyp$id], use.names = FALSE)
-)
-knitr::kable(p_table, digits = 5,
-  col.names = c("Test", "Arm", "Population", "PFS interim", "OS interim", "OS final"),
-  caption = "Nominal one-sided p-values from the simulated cohort")
-```
-
 ```{r decision-table, echo=FALSE}
-rejected <- function(d, look) {
-  hits <- hyp$id[unlist(d[look, hyp$id], use.names = FALSE) == "Success"]
+rejected <- function(d, look, j) {
+  hits <- ids[j][unlist(d[look, ids[j]], use.names = FALSE) == "Success"]
   if (length(hits)) paste(hits, collapse = ", ") else "None"
 }
 claims <- function(d) {
-  c(rejected(d$PFS, 1), rejected(d$OS, 1), rejected(d$OS, 2))
+  c(rejected(d, 1, pfs_id), rejected(d, 1, os_id), rejected(d, 2, os_id))
 }
 knitr::kable(data.frame(
   Analysis = c("PFS interim (only test)", "OS interim", "OS final"),
   Bonferroni = claims(bonf), WPGSD = claims(wp)
-), caption = "Cumulative rejections after closure in the simulated trial")
+), col.names = c("Analysis", "Weighted Bonferroni", "Blockwise WPGSD"),
+   caption = "Cumulative rejections in the simulated trial")
 ```
 
-### Why can H6 succeed when H5 has a smaller p-value?
+### Why does H14 succeed when H12 has a smaller p-value?
 
-In the simulated final OS analysis, B in the Positive population (H5)
-has p = `r sprintf("%.5f", obs$OS$H5[2])`. B in All (H6) has
-p = `r sprintf("%.5f", obs$OS$H6[2])`. Only H6 is rejected.
+Both methods reject H13 at interim and H14 at final. Regimen B therefore
+passes OS noninferiority and then superiority in All. At final, the
+nominal p-value for B in Positive (H12) is
+`r sprintf("%.5f", obs$H12[2])`, smaller than
+`r sprintf("%.5f", obs$H14[2])` for B in All (H14).
 
-Consider the local intersection of H4 and H5. Removing the other four
-nodes routes all its weight to H4. The graph requires evidence in B High
-before it can support the B Positive claim. H5 cannot reject this
-intersection by itself.
+The H11 and H12 intersection explains why H12 fails. Only the High
+population (H11) can reject this intersection, and it misses both
+boundaries. H14 has a different path through H13. Likewise, a small
+interim p-value for H9 cannot bypass H7 and H8.
 
-```{r blocking-test}
-gate <- subset(parametric$OS, Hypotheses == "H4, H5")
+```{r blocking-test, echo=FALSE}
+gate <- subset(parametric, Hypotheses == "H11, H12")
 knitr::kable(data.frame(
-  Look = c("Interim", "Final"), H4_p = obs$OS$H4,
-  H4_limit = gate$H4, H5_p = obs$OS$H5, H5_limit = gate$H5
-), digits = 5, caption = "Simulated OS results for the H4 and H5 intersection")
+  Look = c("Interim", "Final"), H11_p = obs$H11,
+  H11_limit = gate$H11, H12_p = obs$H12, H12_limit = gate$H12
+), digits = 5, caption = "OS in High and Positive for B. A zero cutoff means no test.")
 ```
 
-A zero cutoff means the hypothesis is inactive in that local test.
-H4 misses both boundaries. H5 therefore fails closure even though it
-crosses its singleton boundary. H6 has its own initial weight and
-passes all 32 required intersections. PFS has a similar example.
-The nominal PFS p-value for A Positive (H2) is
-`r sprintf("%.5f", obs$PFS$H2)`, below the family's 0.005 level.
-In the H1 and H2 intersection, only A High (H1) can reject. Its PFS
-p-value of `r sprintf("%.5f", obs$PFS$H1)` misses 0.005, so H2 cannot
-succeed. PFS testing ends without a rejection. No later OS result can
-reopen a PFS claim.
+### A sensitivity check near the final OS boundary
 
-### A sensitivity check at the final OS boundary
-
-The two methods agree on the simulated observations. To see the size
-of the difference, change **only** the final H6 p-value to 0.00644.
-This is a hypothetical input to the decision rule, separate from
-the simulated dataset. Keep the interim history and all PFS decisions
-fixed.
+Change only the final H14 p-value to **0.00550**, holding the other
+inputs fixed. This hypothetical input tests the decision rule separately
+from the simulated dataset.
 
 ```{r sensitivity}
-what_if <- obs$OS
-what_if$H6[2] <- .00644
-alternative <- function(b) closed_test(b$OS, what_if)$H6[2]
+what_if <- obs
+what_if$H14[2] <- .00550
+alternative <- function(b) decide(b, what_if)$H14[2]
+changed <- c(alternative(bonferroni), alternative(parametric))
 knitr::kable(data.frame(
-  Method = c("Bonferroni", "WPGSD"),
-  H6 = c(alternative(bonferroni), alternative(parametric))
-), caption = "Final OS decision for H6 at a hypothetical p-value of 0.00644")
+  Method = c("Weighted Bonferroni", "Blockwise WPGSD"), H14 = changed
+), caption = "Final OS decision for H14 at a hypothetical p-value of 0.00550")
 ```
 
 ```{r verify, include=FALSE}
 stopifnot(
-  length(w) == 6, sum(w) == 1, all(rowSums(m) == 1),
-  abs(sum(alpha) - .025) < 1e-12, nrow(obs$PFS) == 1, nrow(obs$OS) == 2,
-  all(gate$H5 == 0), all(obs$OS$H4 > gate$H4),
-  obs$OS$H5[2] < obs$OS$H6[2],
-  obs$OS$H5[2] < subset(parametric$OS, Hypotheses == "H5" & Analysis == 2)$H5,
-  obs$PFS$H2 < alpha[["PFS"]], obs$PFS$H1 > alpha[["PFS"]],
-  identical(claims(wp), c("None", "None", "H6")), identical(claims(wp), claims(bonf)),
-  alternative(bonferroni) == "Fail", alternative(parametric) == "Success"
+  identical(names(initial)[initial > 0], c("H1", "H4", "H6", "H7", "H11", "H13")),
+  max(abs(weights[sets == paste(ids, collapse = ", "), ] - w)) < 1e-12,
+  max(abs(weights[sets == without13, ] - (w + w[13] * (m[13, ] - diag(14)[13, ])))) < 1e-12,
+  all(gate$H12 == 0), all(obs$H11 > gate$H11), obs$H12[2] < obs$H14[2],
+  identical(claims(wp), c("None", "H13", "H13, H14")), identical(claims(wp), claims(bonf)),
+  identical(changed, c("Fail", "Success"))
+)
+# H14 can send alpha back to H4. Even if this would complete closure
+# at final, H4 must retain its original PFS decision.
+late <- obs
+late$H4[1] <- .0025
+late$H13 <- late$H14 <- c(.4, .000001)
+stopifnot(
+  identical(closed_test(bonferroni, late)$H4, c("Fail", "Success")),
+  identical(decide(bonferroni, late)$H4, c("Fail", "Fail"))
 )
 for (b in list(parametric, bonferroni)) {
   stopifnot(
-    nrow(b$PFS) == 63, all(b$PFS$Analysis == 1), nrow(b$OS) == 126,
-    all(table(b$OS$Analysis) == 63), all(b$PFS$H2[b$PFS$Hypotheses == "H1, H2"] == 0),
-    sum(!is.na(b$OS$H6) & b$OS$Analysis == 2) == 32,
-    all(obs$OS$H6[2] <= b$OS$H6[b$OS$Analysis == 2 & !is.na(b$OS$H6)])
+    nrow(b) == 2 * (2^14 - 1), all(table(b$Analysis) == 2^14 - 1),
+    all(b[b$Analysis == 2, ids[pfs_id]] == 0, na.rm = TRUE),
+    all(colSums(!is.na(b[b$Analysis == 1, ids])) == 8192)
   )
 }
 ```
 
-WPGSD rejects H6 in this sensitivity check, while weighted Bonferroni
-does not. The change illustrates the effect of accounting for correlation
-near a boundary. A single simulated trial cannot estimate the power gain.
-For a design study, repeat the simulation under global and partial nulls
-and under plausible alternatives, with particular attention to whether
-the assumed information shares hold at the pooled cuts.
+Blockwise WPGSD still rejects H14 in this sensitivity check. Weighted
+Bonferroni falls short. This single example cannot estimate a power
+gain. For a design study, repeat the simulation under global and
+partial nulls and plausible alternatives, checking the planned
+information shares and the survival models at both pooled event cuts.
 
 ## References

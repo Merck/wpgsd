@@ -44,6 +44,7 @@ Suggests:
     rmarkdown,
     roxygen2,
     simtrial (>= 1.1.0),
+    survival,
     testthat (>= 3.0.0),
     tidyr
 VignetteBuilder:

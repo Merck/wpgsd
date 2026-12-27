@@ -65,10 +65,12 @@ The allocation weights describe how participants are randomized.
 ## A shared control and nested biomarker populations
 
 Open `vignette("shared-control-nested", package = "wpgsd")` for a
-fictional trial inspired by the general design of KEYNOTE-048. The
-example generates a new cohort with `simtrial`, tests progression-free
-survival once at interim and follows overall survival through the
-final analysis. It uses an original testing plan and no study data.
+fictional trial using the 14 hypotheses and 18 arrows from
+[Figure S1 of the KEYNOTE-048 appendix](https://ars.els-cdn.com/content/image/1-s2.0-S0140673619325917-mmc1.pdf#page=10).
+The example uses `gMCPLite` with new alpha allocations and transfer
+probabilities, simulates a cohort with `simtrial` and compares blockwise
+WPGSD with weighted Bonferroni. Progression-free survival is tested once
+at interim and overall survival at interim and final. All data are simulated.
 
 ## Choosing inputs
 
