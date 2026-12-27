@@ -123,7 +123,8 @@ EventTable <- S7::new_class(
 #' @param analysis Optional vector of analysis numbers to include
 #' @param hypotheses Optional vector of hypothesis indices to include
 #'
-#' @return A new EventTable object containing only the specified subset
+#' @return A new EventTable with consecutive indices. The `analysis_ids`
+#'   and `hypothesis_ids` attributes of `@data` retain the original IDs.
 #'
 #' @examples
 #' library(tibble)
@@ -149,19 +150,28 @@ subset_event_table <- function(x, analysis = NULL, hypotheses = NULL) {
     stop("x must be an EventTable object")
   }
 
-  data_subset <- x@data
+  # Keep the original IDs for reporting and use dense indices internally.
+  a <- subset_ids(analysis, x@n_analyses)
+  h <- subset_ids(hypotheses, x@n_hypotheses)
+  data <- x@data
+  source_h <- attr(data, "hypothesis_ids")
+  source_a <- attr(data, "analysis_ids")
+  rows <- data$Analysis %in% a & data$H1 %in% h & data$H2 %in% h
+  out <- data[rows, , drop = FALSE]
+  out$H1 <- match(out$H1, h)
+  out$H2 <- match(out$H2, h)
+  out$Analysis <- match(out$Analysis, a)
+  attr(out, "hypothesis_ids") <- if (is.null(source_h)) h else source_h[h]
+  attr(out, "analysis_ids") <- if (is.null(source_a)) a else source_a[a]
+  EventTable(data = out)
+}
 
-  if (!is.null(analysis)) {
-    data_subset <- data_subset[data_subset$Analysis %in% analysis, ]
+subset_ids <- function(ids, n) {
+  if (is.null(ids)) return(seq_len(n))
+  if (!length(ids) || !is.numeric(ids) || anyDuplicated(ids) || !all(ids %in% seq_len(n))) {
+    stop("Subset indices must be distinct, valid, and nonempty.", call. = FALSE)
   }
-
-  if (!is.null(hypotheses)) {
-    data_subset <- data_subset[
-      (data_subset$H1 %in% hypotheses) & (data_subset$H2 %in% hypotheses),
-    ]
-  }
-
-  EventTable(data = data_subset)
+  sort(ids)
 }
 
 #' Convert Data to EventTable
@@ -254,7 +264,8 @@ validate_event_table_data <- function(data) {
 #' @param matrix A numeric matrix representing correlations
 #' @param n_hypotheses Integer number of hypotheses
 #' @param n_analyses Integer number of analyses
-#' @param column_names Character vector of column names
+#' @param column_names Labels such as `H1_A1`. If no labels are provided
+#'   here or on the matrix, the constructor assumes analysis-first order.
 #'
 #' @details
 #' The CorrelationMatrix class validates that:
@@ -292,6 +303,9 @@ CorrelationMatrix <- S7::new_class("CorrelationMatrix",
                          column_names = character()) {
     # Auto-calculate dimensions if not provided
     if (length(matrix) > 0) {
+      if (!length(column_names) && !is.null(colnames(matrix))) {
+        column_names <- colnames(matrix)
+      }
       if (n_hypotheses == 0L) {
         # Try to infer from column names if available
         if (length(column_names) > 0) {
@@ -337,6 +351,7 @@ CorrelationMatrix <- S7::new_class("CorrelationMatrix",
     }
 
     if (length(matrix) > 0) {
+      if (any(!is.finite(matrix))) return("Matrix entries must be finite")
       # Check matrix is square
       if (nrow(matrix) != ncol(matrix)) {
         return("Matrix must be square")
@@ -460,7 +475,8 @@ as_correlation_matrix <- function(matrix, n_hypotheses = 0L, n_analyses = 0L) {
 #' @param analysis Optional vector of analysis numbers to include
 #' @param hypotheses Optional vector of hypothesis indices to include
 #'
-#' @return A new CorrelationMatrix object containing only the specified subset
+#' @return A new CorrelationMatrix in analysis-first order with consecutive
+#'   indices matching [subset_event_table()].
 #'
 #' @examples
 #' library(tibble)
@@ -488,40 +504,14 @@ subset_correlation_matrix <- function(x, analysis = NULL, hypotheses = NULL) {
     stop("x must be a CorrelationMatrix object")
   }
 
-  n_hypotheses <- x@n_hypotheses
-  n_analyses <- x@n_analyses
-
-  # Default to all if not specified
-  if (is.null(analysis)) analysis <- seq_len(n_analyses)
-  if (is.null(hypotheses)) hypotheses <- seq_len(n_hypotheses)
-
-  # Create indices for subsetting
-  indices <- integer(0)
-  new_column_names <- character(0)
-
-  for (a in analysis) {
-    for (h in hypotheses) {
-      idx <- (a - 1) * n_hypotheses + h
-      if (idx <= length(x@column_names)) {
-        indices <- c(indices, idx)
-        new_column_names <- c(new_column_names, x@column_names[idx])
-      }
-    }
-  }
-
-  # Extract submatrix
-  if (length(indices) > 0) {
-    subset_matrix <- x@matrix[indices, indices, drop = FALSE]
-
-    CorrelationMatrix(
-      matrix = subset_matrix,
-      n_hypotheses = length(hypotheses),
-      n_analyses = length(analysis),
-      column_names = new_column_names
-    )
-  } else {
-    CorrelationMatrix()
-  }
+  a <- subset_ids(analysis, x@n_analyses)
+  h <- subset_ids(hypotheses, x@n_hypotheses)
+  corr <- testing_correlation(x, x@n_hypotheses, x@n_analyses)
+  indices <- as.vector(outer(h, (a - 1) * x@n_hypotheses, "+"))
+  out <- corr[indices, indices, drop = FALSE]
+  labels <- paste0("H", rep(seq_along(h), length(a)), "_A", rep(seq_along(a), each = length(h)))
+  dimnames(out) <- list(labels, labels)
+  CorrelationMatrix(matrix = out, n_hypotheses = length(h), n_analyses = length(a))
 }
 
 #' Generate S7 CorrelationMatrix from EventTable or event data

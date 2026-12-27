@@ -19,13 +19,12 @@ The dataframe must contain at least these columns and can include additional ana
 as well as comparisons among experimental arms.}
 }
 \value{
-A dataframe with columns:
-\itemize{
-\item \code{one_hypothesis}: The index of the first selected hypothesis from the provided list.
-\item \code{another_hypothesis}: The index of the second selected hypothesis from the provided list.
-\item \code{analysis}: The index indicating which analysis is being performed (e.g., interim or final).
-\item \code{common_events}: The calculated number of common events associated with the selected hypotheses.
-}
+A tibble with hypothesis indices \code{H1} and \code{H2}, the \code{Analysis}
+index in column order, and cumulative \code{Event} counts. Diagonal rows
+contain totals and off-diagonal rows contain shared counts.
+For a shared reference arm, pass the result to \code{\link[=generate_corr]{generate_corr()}} with
+\code{type = "common_control"}. Mixed contrasts return descriptive counts
+only. Computing their signed covariance requires additional information.
 }
 \description{
 This function generates a table of events for given experimental arms and a control group based on specified hypotheses.

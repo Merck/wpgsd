@@ -14,7 +14,8 @@ subset_correlation_matrix(x, analysis = NULL, hypotheses = NULL)
 \item{hypotheses}{Optional vector of hypothesis indices to include}
 }
 \value{
-A new CorrelationMatrix object containing only the specified subset
+A new CorrelationMatrix in analysis-first order with consecutive
+indices matching \code{\link[=subset_event_table]{subset_event_table()}}.
 }
 \description{
 Extract a submatrix from a CorrelationMatrix object based on analysis numbers

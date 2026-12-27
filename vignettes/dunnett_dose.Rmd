@@ -268,8 +268,10 @@ gs_design <- gsDesign(
 )
 
 # Futility bounds (on p-value scale)
-futility_z <- gs_design$lower$bound
-futility_p <- pnorm(futility_z)
+futility_z <- c(gs_design$lower$bound[1:2], NA_real_)
+futility_p <- pnorm(futility_z, lower.tail = FALSE)
+# Check the upper-tail rule against the equivalent lower Z rule at IA2.
+stopifnot(.30 > futility_p[2], qnorm(.30, lower.tail = FALSE) < futility_z[2])
 
 cat("Information fractions:", round(IF_avg, 3), "\n")
 cat("Futility Z-bounds:", round(futility_z, 4), "\n")
@@ -281,18 +283,19 @@ cat("Futility p-value bounds:", round(futility_p, 4), "\n")
 tibble(
   Analysis = c("IA1", "IA2", "FA"),
   `Information Fraction` = round(IF_avg, 3),
-  `Futility Z-bound` = round(gs_design$lower$bound, 4),
-  `Futility p-value` = round(pnorm(gs_design$lower$bound), 4)
+  `Futility Z-bound` = round(futility_z, 4),
+  `Futility p-value` = round(futility_p, 4)
 ) %>%
   gt() %>%
   tab_header(title = "Non-binding Futility Bounds (Common Across Both Doses)")
 ```
 
-The futility bound is applied as a common bar: at each interim
-analysis, any dose arm with a one-sided p-value exceeding the futility
-threshold may be dropped for futility. This is a non-binding bound,
-meaning it does not affect the Type I error control of the efficacy
-bounds.
+A one-sided efficacy p-value is the upper-tail probability. A Z-score
+below the lower bound therefore gives a p-value **above** the threshold.
+At IA2, p = 0.30 exceeds the threshold of `r round(futility_p[2], 4)`.
+That dose could be dropped. Continuing it is allowed because efficacy
+calibration ignores these nonbinding futility recommendations. At the
+final analysis only the efficacy decision remains.
 
 # Efficacy Bounds
 
@@ -357,74 +360,28 @@ bound_WPGSD %>%
   tab_header(title = "WPGSD Bounds (Type 3, Separate Spending)")
 ```
 
-## Comparison: Bonferroni vs. WPGSD
+## Comparing the local tests
 
-```{r, echo=FALSE}
-# Combine bounds for comparison
+The two methods have the same singleton boundaries. The shared control
+affects the joint test of H1 and H2. In that row, either dose can cross
+its own nominal cutoff to reject the intersection. The last column is
+the common, optional futility threshold for each dose at interim looks.
+
+```{r}
 bounds_compare <- left_join(bound_Bonf, bound_WPGSD,
-  by = c("Hypotheses", "Analysis"),
-  suffix = c(".B", ".W")
+  by = c("Hypotheses", "Analysis"), suffix = c(".B", ".W")
 )
 
 bounds_compare %>%
+  mutate(Futility = futility_p[Analysis]) %>%
+  select(-xi) %>%
   gt() %>%
-  fmt_number(columns = where(is.numeric), decimals = 6) %>%
-  tab_header(title = "Bonferroni vs. WPGSD Bounds")
-```
-
-The WPGSD bounds are less conservative than the Bonferroni bounds
-because they account for the positive correlation induced by the shared
-control arm. With 2 dose groups sharing a common control, the
-correlations within the same analysis are substantial (~0.50), and the
-WPGSD approach provides a meaningful improvement.
-
-# Combined Efficacy and Futility Summary
-
-```{r}
-# Extract elementary hypothesis bounds at each analysis for both methods
-elementary_hyps <- c("H1", "H2")
-
-# Get WPGSD bounds for elementary hypotheses
-wpgsd_elem <- bound_WPGSD %>%
-  filter(Hypotheses %in% elementary_hyps)
-
-bonf_elem <- bound_Bonf %>%
-  filter(Hypotheses %in% elementary_hyps)
-
-# Summary table
-summary_tbl <- tibble(
-  Hypothesis = rep(elementary_hyps, each = 3),
-  Analysis = rep(c("IA1", "IA2", "FA"), 2),
-  `Bonferroni p-bound` = NA_real_,
-  `WPGSD p-bound` = NA_real_,
-  `Futility p-bound` = NA_real_
-)
-
-for (i in seq_along(elementary_hyps)) {
-  h <- elementary_hyps[i]
-  bonf_row <- bonf_elem %>% filter(Hypotheses == h)
-  wpgsd_row <- wpgsd_elem %>% filter(Hypotheses == h)
-
-  for (k in 1:3) {
-    row_idx <- (i - 1) * 3 + k
-    summary_tbl$`Bonferroni p-bound`[row_idx] <- as.numeric(bonf_row[bonf_row$Analysis == k, h])
-    summary_tbl$`WPGSD p-bound`[row_idx] <- as.numeric(wpgsd_row[wpgsd_row$Analysis == k, h])
-    if (k <= 2) {
-      summary_tbl$`Futility p-bound`[row_idx] <- futility_p[k]
-    } else {
-      summary_tbl$`Futility p-bound`[row_idx] <- NA
-    }
-  }
-}
-
-summary_tbl %>%
-  gt() %>%
-  fmt_number(columns = 3:5, decimals = 6) %>%
+  tab_spanner(label = "Bonferroni", columns = c(H1.B, H2.B)) %>%
+  tab_spanner(label = "WPGSD", columns = c(H1.W, H2.W)) %>%
+  cols_label(H1.B = "H1", H2.B = "H2", H1.W = "H1", H2.W = "H2") %>%
+  fmt_number(columns = 3:7, decimals = 6) %>%
   sub_missing(missing_text = "-") %>%
-  tab_header(
-    title = "Combined Efficacy and Futility Bounds",
-    subtitle = "Futility applied as common non-binding bars at interim analyses"
-  )
+  tab_header(title = "Upper-tail p-value thresholds by local test")
 ```
 
 # Closed Testing
@@ -467,20 +424,40 @@ test_result_bonf %>%
   tab_header(title = "Closed Testing Results (Bonferroni)")
 ```
 
+## When the intersection changes the decision
+
+Consider another trial in which neither dose crosses an interim efficacy
+or futility boundary. At final analysis, the H1 p-value of 0.0125 passes
+its singleton test under both methods. It falls between the two joint
+cutoffs, so only WPGSD rejects H1 after closure.
+
+```{r}
+alternative <- tibble(
+  Analysis = 1:3, H1 = c(.30, .10, .0125), H2 = c(.10, .10, .20)
+)
+bonf <- closed_test(bound_Bonf, alternative)
+wpgsd <- closed_test(bound_WPGSD, alternative)
+stopifnot(bonf$H1[3] == "Fail", wpgsd$H1[3] == "Success",
+          all(bonf$H2 == "Fail"), all(wpgsd$H2 == "Fail"))
+bind_rows(Bonferroni = bonf, WPGSD = wpgsd, .id = "Method") %>%
+  gt() %>%
+  tab_header(title = "Cumulative decisions for the alternative example")
+```
+
 ## Futility Assessment
 
-At each interim analysis, we also check each dose against the common
-futility bar:
+For the original observations, compare each dose with the common
+futility threshold at each interim analysis.
 
 ```{r}
 # Futility assessment at IA1 and IA2
 futility_check <- tibble(
   Hypothesis = rep(c("H1", "H2"), 2),
   Analysis = rep(c("IA1", "IA2"), each = 2),
-  `Observed p` = c(0.20, 0.004, 0.05, 0.002),
+  `Observed p` = as.vector(t(as.matrix(p_obs[1:2, c("H1", "H2")]))),
   `Futility bound` = rep(futility_p[1:2], each = 2),
   `Drop for futility?` = ifelse(
-    c(0.20, 0.004, 0.05, 0.002) > rep(futility_p[1:2], each = 2),
+    `Observed p` > `Futility bound`,
     "Yes", "No"
   )
 )
@@ -509,19 +486,13 @@ and 3 analyses (2 interims + final). Key observations:
     analyses. It accounts for both the control information and each
     experimental arm's information.
 
-3.  **Bound improvement**: The WPGSD bounds are less conservative than
-    Bonferroni bounds, providing increased nominal significance levels
-    at all three analyses. This gain comes at no cost to FWER control.
+3.  The joint efficacy threshold changes the final H1 decision in the
+    second example. Both examples use the same singleton thresholds.
 
-4.  **Futility**: Common non-binding futility bounds are computed
-    externally via `gsDesign` with $K = 3$ and applied as screening
-    criteria at each interim analysis. Since the futility bounds are
-    non-binding, they do not affect the WPGSD efficacy bounds or FWER
-    control.
+4.  The common nonbinding futility threshold uses the same upper-tail
+    p-value scale as the efficacy tests and applies only at interim looks.
 
-5.  **Closed testing**: The closed testing procedure is necessary for
-    FWER control. With 2 hypotheses, there are $2^2 - 1 = 3$
-    intersection hypotheses to evaluate, making the procedure
-    straightforward.
+5.  Closed testing retains earlier crossings. Each dose requires both
+    its singleton and the joint test to have crossed by the current look.
 
 # References

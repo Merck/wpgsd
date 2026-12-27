@@ -21,20 +21,27 @@ The dataframe must contain at least these columns and can include additional ana
 }}
 
 \item{hypothesis}{A list containing hypotheses that specify the comparisons to be made between the groups:
-- For example:
-- "Experimental 1 vs. Control"
-- "Efficacy in Population 1"}
+\itemize{
+\item For example:
+\itemize{
+\item "Experimental 1 vs. Control"
+\item "Efficacy in Population 1"
+}
+}}
 
 \item{type}{A character string specifying the type of analysis to conduct. It should be one of the following:
-- \code{"common_control"}: Analyze the event counts comparing experimental groups to common control.
-- \code{"overlap_population"}: Analyze the event counts to assess overlap in populations.}
+\itemize{
+\item \code{"common_control"}: Analyze the event counts comparing experimental groups to common control.
+\item \code{"overlap_population"}: Analyze the event counts to assess overlap in populations.
+}}
 }
 \value{
-A dataframe with four columns:
-- \code{one_hypothesis}: The index of the first selected hypothesis from the provided list.
-- \code{another_hypothesis}: The index of the second selected hypothesis from the provided list.
-- \code{analysis}: The index indicating which analysis is being performed (e.g., interim or final).
-- \code{common_events}: The calculated number of common events associated with the selected hypotheses.
+A tibble with hypothesis indices \code{H1} and \code{H2}, the \code{Analysis}
+index in column order, and cumulative \code{Event} counts. Diagonal rows
+contain totals and off-diagonal rows contain shared counts.
+For a shared reference arm, pass the result to \code{\link[=generate_corr]{generate_corr()}} with
+\code{type = "common_control"}. Mixed contrasts return descriptive counts
+only. Computing their signed covariance requires additional information.
 }
 \description{
 This function creates a table summarizing event counts based on specified hypotheses and user input data.

@@ -20,41 +20,39 @@
 #' alpha spending for all hypotheses
 #'
 #' @param type Boundary type.
-#'   - `0` = Bonferroni. Separate alpha spending for each hypotheses.
+#'   - `0` = Bonferroni. Separate alpha spending for each hypothesis.
 #'   - `1` = Fixed alpha spending for all hypotheses. Method 3a in the manuscript.
 #'   - `2` = Overall alpha spending for all hypotheses. Method 3b in the manuscript.
-#'   - `3` = Separate alpha spending for each hypotheses. Method 3c in the manuscript.
+#'   - `3` = Separate alpha spending for each hypothesis. Method 3c in the manuscript.
 #' @param k Number of analyses up to the current analysis.
 #' @param w Initial weights.
 #' @param m Transition matrix.
-#' @param corr Correlation matrix of all test statistics up to the
-#'   current analysis. dim = k * length(w).
-#' @param alpha Overall alpha.
-#' @param cum_alpha Cumulative alpha spent at each analysis.
-#'   Only required for `type = 1`.
-#' @param sf A list of alpha spending functions to spend alpha for
-#'   each hypotheses.
-#'   - If `type = 0` or `3` then length equals to number of hypotheses.
-#'   - If `type = 1` then `sf` is not needed.
-#'   - If `type = 2` then only the first component is used.
-#' @param sfparm A list of parameters to be supplied to sfs.
-#'   - If `type = 0` or `3` then length equals to number of hypotheses.
-#'   - If `type = 1` then `sfparm` is not needed.
-#'   - If `type = 2` then only the first component is used.
-#' @param t A list of information fraction used for alpha spending,
-#'   may be different from the actual information fraction.
-#'   Each component corresponds to a hypothesis.
-#'   - If `type = 0` or `3` then length equals to number of hypotheses.
-#'   - If `type = 1` then `t` is not needed.
-#'   - If `type = 2` then only the first component is used.
+#' @param corr A labeled correlation matrix of dimension `k * length(w)`
+#'   from [generate_corr()] or [compute_correlations()], or a
+#'   [CorrelationMatrix] from [generate_corr_s7()].
+#' @param corr_order For an unlabeled matrix with multiple hypotheses and
+#'   analyses, specify `"analysis"` for H1_A1, H2_A1, H1_A2, ... or
+#'   `"hypothesis"` for H1_A1, H1_A2, H2_A1, ... . Labels take precedence.
+#' @param alpha Overall one-sided significance level.
+#' @param cum_alpha For type 1 only, a nondecreasing vector of `k` cumulative
+#'   error probabilities in `[0, alpha]`. A zero increment skips the analysis.
+#' @param sf Spending function, or a list of functions for each hypothesis.
+#' @param sfparm Spending function parameter, or a list by hypothesis.
+#' @param t Spending times, or a list of time vectors by hypothesis.
+#'   Each vector has length `k`. Spending times may differ from information
+#'   fractions. Types 0 and 3 allow separate specifications. Type 2 uses
+#'   a shared specification (the first element for a list). Type 1 ignores
+#'   `sf`, `sfparm` and `t`.
 #' @param maxpts GenzBretz function maximum number of function values
 #'   as integer.
 #' @param abseps GenzBretz function absolute error tolerance.
 #' @param tol Find root tolerance.
 #' @param ... Additional arguments.
 #'
-#' @return A tibble with `k * (2^(n_hypotheses - 1))` rows of
-#'   p-value boundaries. Inflation factor is also provided if `type = 3`.
+#' @return A tibble with `k * (2^length(w) - 1)` rows of nominal p-value
+#'   boundaries, one for each analysis and local intersection. A zero
+#'   marks an inactive test. `NA` indicates a nonmember. Type 3 includes
+#'   the inflation factor `xi` for each active analysis.
 #'
 #' @importFrom dplyr %>% bind_rows arrange mutate
 #' @importFrom gMCPLite gMCP getWeights
@@ -109,218 +107,116 @@
 #'   sfparm = list(0, 0, 0),
 #'   t = list(c(IF_IA[1], 1), c(IF_IA[2], 1), c(IF_IA[3], 1))
 #' )
-generate_bounds <- function(type = 1, k = 2, w = w, m = m,
-                            corr = corr, alpha = 0.025, cum_alpha = NULL,
+generate_bounds <- function(type = 1, k = 2, w, m, corr, alpha = 0.025, cum_alpha = NULL,
                             maxpts = 50000, abseps = 0.00001, tol = 1e-10,
-                            sf = gsDesign::sfHSD, sfparm = -4, t = c(0.5, 1), ...) {
-  if (type == 1 && is.null(cum_alpha)) {
-    stop("Boundary type is 1 (fixed alpha spending) but no cummulative alpha was provided.")
+                            sf = gsDesign::sfHSD, sfparm = -4, t = seq_len(k) / k,
+                            ..., corr_order = NULL) {
+  if (length(k) != 1L || !is.numeric(k) || !is.finite(k) || k < 1 || k != floor(k)) {
+    stop("k must be a positive integer.", call. = FALSE)
   }
+  corr <- testing_correlation(corr, length(w), k, corr_order)
+  weights <- intersection_weights(w, m)
+  bounds <- lapply(seq_len(nrow(weights)), function(j) {
+    local_bounds(weights[j, ], type, k, corr, alpha, cum_alpha, sf, sfparm, t,
+                 maxpts, abseps, tol)
+  })
+  dplyr::arrange(dplyr::bind_rows(bounds), Analysis, Hypotheses)
+}
 
-  if (type == 2) {
-    if (is.list(sf)) {
-      sf <- sf[[1]]
-    }
-    if (is.list(sfparm)) {
-      sfparm <- sfparm[[1]]
-    }
-    if (is.list(t)) {
-      t <- t[[1]]
-    }
+# Compute one local test. Sequential p-value inversion calls only the requested
+# intersection, with its fixed weights and already ordered correlation matrix.
+local_bounds <- function(weights, type, k, corr, alpha, cum_alpha, sf, sfparm, t,
+                         maxpts = 50000, abseps = 1e-5, tol = 1e-10) {
+  if (length(type) != 1L || !type %in% 0:3) stop("Unknown boundary type.", call. = FALSE)
+  if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1) {
+    stop("alpha must be between 0 and 1.", call. = FALSE)
   }
-
-  # Number of hypotheses
-  n_hypotheses <- length(w)
-
-  # Get weights for all intersection hypotheses
-  graph <- gMCPLite::matrix2graph(m)
-  graph <- gMCPLite::setWeights(graph, w)
-
-  # Set up hypothetical pvalues (0 or 1) to obtain all combinations
-  pvals <- NULL
-  for (i in 1:n_hypotheses) {
-    if (i == 1) {
-      pvals <- data.frame(x = c(0, 1))
-      names(pvals) <- paste("pval_H", i, sep = "")
-    } else {
-      tmp <- data.frame(x = c(0, 1))
-      names(tmp) <- paste("pval_H", i, sep = "")
-      pvals <- merge(pvals, tmp)
+  if (type == 1 && is.null(cum_alpha)) stop("Type 1 requires cum_alpha.", call. = FALSE)
+  if (type != 1 && !is.null(cum_alpha)) stop("Only type 1 accepts cum_alpha.", call. = FALSE)
+  n <- length(weights)
+  members <- which(!is.na(weights))
+  active <- which(weights > 0)
+  p <- matrix(NA_real_, k, n, dimnames = list(NULL, paste0("H", seq_len(n))))
+  p[, members] <- 0
+  xi <- rep(NA_real_, k)
+  if (type %in% c(1, 2)) {
+    if (type == 2) {
+      fun <- spending_argument(sf, 1, n)
+      cum_alpha <- fun(alpha = alpha, t = spending_argument(t, 1, n),
+                       param = spending_argument(sfparm, 1, n))$spend
     }
-  }
-
-  # Weights for each intersection hypothesis
-  inter_weight <- NULL
-  for (i in seq_len(nrow(pvals))) {
-    pval_tmp <- as.numeric(pvals[i, ])
-    graph_tmp <- gMCPLite::gMCP(graph = graph, pvalues = pval_tmp, alpha = alpha)
-    weight_tmp <- gMCPLite::getWeights(graph_tmp)
-    inter_weight <- dplyr::bind_rows(inter_weight, weight_tmp)
-  }
-
-  inter_weight <- replace(inter_weight, pvals == 0, NA)
-  inter_weight <- inter_weight[-1, ]
-  # inter_weight <- replace(inter_weight, inter_weight == 0, NA)
-
-  # Get boundaries
-  bounds <- NULL
-  for (j in seq_len(nrow(inter_weight))) {
-    w_tmp0 <- inter_weight[j, ]
-    # Hypotheses included in the intersection hypothesis
-    hypotheses <- col(w_tmp0)[!is.na(w_tmp0)]
-
-    # Remove NA from weight
-    w_tmp <- w_tmp0[(!is.na(w_tmp0))]
-    w_tmp0 <- as.numeric(w_tmp0)
-
-    if (type == 0) { # Bonferroni
-
-      bounds_tmp <- tibble(
-        Analysis = 1:k,
-        Hypotheses = paste("H", hypotheses, sep = "", collapse = ", ")
-      )
-
-      for (h in 1:n_hypotheses) {
-        if (!h %in% hypotheses) {
-          p_tmp <- NA
-        } else {
-          # Index to select from the correlation matrix
-          indx <- expand.grid(h, (1:k))
-          indx <- indx[, 1] + (indx[, 2] - 1) * n_hypotheses
-          corr_tmp <- corr[indx, indx]
-          # Boundary for a single hypothesis across k for the intersection hypothesis
-          p_tmp <- 1 - pnorm(gsDesign::gsDesign(
-            k = k,
-            test.type = 1,
-            usTime = t[[h]],
-            n.I = corr_tmp[, ncol(corr_tmp)]^2,
-            alpha = alpha * w_tmp0[h],
-            sfu = sf[[h]],
-            sfupar = sfparm[[h]]
-          )$upper$bound)
+    spend <- check_spend(cum_alpha, k, alpha)
+    base <- matrix(weights[active], k, length(active), byrow = TRUE)
+  } else {
+    # Construct the Bonferroni reference once for all analyses.
+    base <- matrix(0, k, length(active))
+    spend <- numeric(k)
+    for (j in seq_along(active)) {
+      h <- active[j]
+      idx <- h + (seq_len(k) - 1) * n
+      level <- alpha * weights[h]
+      fun <- spending_argument(sf, h, n)
+      param <- spending_argument(sfparm, h, n)
+      time <- spending_argument(t, h, n)
+      target <- check_spend(fun(alpha = level, t = time, param = param)$spend, k, level)
+      spend <- spend + target
+      looks <- which(diff(c(0, target)) > 0)
+      if (length(looks) == 1L) {
+        base[looks, j] <- target[looks]
+      } else if (length(looks) > 1L) {
+        # Omit inactive looks so an unchanged spend is exactly zero.
+        info <- corr[idx[looks], idx[looks[length(looks)]]]^2
+        if (any(diff(c(0, info)) <= 0)) {
+          stop("Information must increase at active analyses.", call. = FALSE)
         }
-        # Record results
-        h_var <- paste("H", h, sep = "")
-        bounds_tmp <- bounds_tmp %>%
-          mutate(!!h_var := p_tmp)
-      }
-      bounds <- dplyr::bind_rows(bounds, bounds_tmp)
-    } else { # WPGSD Methods
-      for (i in 1:k) {
-        if (type %in% c(1, 2)) {
-          if (is.null(cum_alpha)) {
-            alpha_tmp <- sf(alpha = alpha, t = t, param = sfparm)$spend[i]
-          } else {
-            alpha_tmp <- cum_alpha[i]
-          }
-
-          if (i == 1) {
-            alpha_prev <- NULL
-          }
-
-          # index to select from the correlation matrix
-          indx <- expand.grid(hypotheses, (1:i))
-          indx <- indx[, 1] + (indx[, 2] - 1) * n_hypotheses
-          corr_tmp <- corr[indx, indx]
-
-          p_tmp <- w_tmp * uniroot(find_astar,
-            a = alpha_tmp,
-            alpha_prev = alpha_prev,
-            w = w_tmp,
-            sig = corr_tmp,
-            lower = 0,
-            upper = alpha_tmp * 5,
-            maxpts = maxpts,
-            abseps = abseps,
-            tol = tol
-          )$root
-        }
-
-        if (type == 3) {
-          if (i == 1) {
-            alpha_prev <- NULL
-          }
-
-          # First find Bonferroni spending
-          cum_alpha_B <- NULL
-          bounds_B <- NULL
-          for (h in hypotheses) {
-            indx_B <- expand.grid(h, (1:k))
-            indx_B <- indx_B[, 1] + (indx_B[, 2] - 1) * n_hypotheses
-            corr_B_tmp <- corr[indx_B, indx_B]
-            # Cummulative Bonferroni spending for a single hypothesis at anlaysis k
-            cum_alpha_B_tmp <- sf[[h]](alpha = alpha * w_tmp0[h], t = t[[h]], param = sfparm[[h]])$spend[i]
-            cum_alpha_B <- c(cum_alpha_B, cum_alpha_B_tmp)
-
-            # Bonferroni nominal boundary for a single hypothesis at analysis i
-            p_B_tmp <- 1 - pnorm(gsDesign::gsDesign(
-              k = k,
-              test.type = 1,
-              usTime = t[[h]],
-              n.I = corr_B_tmp[, ncol(corr_B_tmp)]^2,
-              alpha = alpha * w_tmp0[h],
-              sfu = sf[[h]],
-              sfupar = sfparm[[h]]
-            )$upper$bound)[i]
-            bounds_B <- c(bounds_B, p_B_tmp)
-          }
-
-          # Find inflation factor xi
-
-          if (length(hypotheses) == 1) {
-            xi <- 1
-          } else {
-            # index to select from the correlation matrix
-            indx <- expand.grid(hypotheses, (1:i))
-            indx <- indx[, 1] + (indx[, 2] - 1) * n_hypotheses
-            corr_tmp <- corr[indx, indx]
-
-            xi <- uniroot(find_xi,
-              lower = 0.5,
-              upper = 10,
-              a = sum(cum_alpha_B),
-              alpha_prev = alpha_prev,
-              aprime = bounds_B,
-              sig = corr_tmp,
-              maxpts = maxpts,
-              abseps = abseps,
-              tol = tol
-            )$root
-          }
-
-          p_tmp <- xi * bounds_B
-        }
-
-        # record results
-        pval_tmp <- rep(NA, n_hypotheses)
-        pval_tmp[hypotheses] <- p_tmp
-        names(pval_tmp) <- paste("H", 1:n_hypotheses, sep = "")
-
-        if (type == 3) {
-          bounds_tmp <- tibble(
-            Analysis = i,
-            Hypotheses = paste("H", hypotheses, sep = "", collapse = ", "),
-            as.data.frame(t(pval_tmp)),
-            xi = xi
-          )
-        } else {
-          bounds_tmp <- tibble(
-            Analysis = i,
-            Hypotheses = paste("H", hypotheses, sep = "", collapse = ", "),
-            as.data.frame(t(pval_tmp))
-          )
-        }
-
-        bounds <- dplyr::bind_rows(bounds, bounds_tmp)
-
-        # Update alpha_prev
-        alpha_prev <- c(alpha_prev, p_tmp)
+        gs <- gsDesign::gsDesign(
+          k = length(looks), test.type = 1, usTime = time[looks], n.I = info,
+          alpha = level, beta = min(.1, (1 - level) / 2), sfu = fun, sfupar = param
+        )
+        base[looks, j] <- pnorm(gs$upper$bound, lower.tail = FALSE)
       }
     }
   }
 
-  bounds <- bounds %>%
-    dplyr::arrange(Analysis, Hypotheses, .by_group = FALSE)
-
-  return(bounds)
+  if (type == 0 || (type == 3 && length(active) == 1L)) {
+    p[, active] <- base
+    if (type == 3) xi[spend > 0] <- 1
+  } else if (length(active)) {
+    for (i in which(diff(c(0, spend)) > 0)) {
+      # Only statistics actually tested contribute to cumulative crossing.
+      idx <- as.vector(outer(active, (seq_len(i) - 1) * n, "+"))
+      previous <- as.vector(t(p[seq_len(i - 1), active, drop = FALSE]))
+      current <- base[i, ]
+      keep <- c(previous, current) > 0
+      sig <- corr[idx[keep], idx[keep], drop = FALSE]
+      previous <- previous[previous > 0]
+      current <- current[current > 0]
+      if (!length(current)) stop("No positive boundary at an active analysis.", call. = FALSE)
+      if (!length(previous) && length(current) == 1L) {
+        scale <- spend[i] / current
+      } else {
+        # A local boundary cannot exceed the entire cumulative error budget.
+        # Use a wider bracket if needed for very small weights.
+        upper <- min(1 / max(current), if (type == 3) 10 else 5 * spend[i])
+        upper <- max(upper, spend[i] / max(current))
+        objective <- function(x) {
+          find_astar(spend[i], previous, x, current, sig, maxpts, abseps)
+        }
+        lower <- if (type == 3) 0.5 else 0
+        left <- objective(lower)
+        if (left > 0 && lower > 0) {
+          lower <- 0
+          left <- objective(lower)
+        }
+        scale <- uniroot(objective, lower = lower, upper = upper, f.lower = left, tol = tol)$root
+      }
+      p[i, active] <- scale * base[i, ]
+      if (type == 3) xi[i] <- scale
+    }
+  }
+  out <- tibble::tibble(Analysis = seq_len(k),
+                        Hypotheses = paste0("H", members, collapse = ", "))
+  out <- dplyr::bind_cols(out, as.data.frame(p))
+  if (type == 3) out$xi <- xi
+  out
 }

@@ -14,54 +14,73 @@ in the control arm.
 
 ## Installation
 
-The easiest way to get wpgsd is to install from CRAN:
-
-```r
-install.packages("wpgsd")
-```
-
-Alternatively, to use a new feature or get a bug fix,
-you can install the development version of wpgsd from GitHub:
+Install the development version from GitHub.
 
 ```r
 # install.packages("remotes")
 remotes::install_github("Merck/wpgsd")
 ```
 
-## Comparing treatments with a common control
+The example below uses changes on the development branch for #55. Until
+those changes are merged, run `R CMD INSTALL .` from that checkout.
 
-Use `type = "common_control"` for Dunnett comparisons. The default
-`generate_corr(event)` is for overlapping populations. The same counts
-can represent either design, so choose the design explicitly.
+## Comparing two doses with a common control
 
-With two doses and twice as many participants assigned to control as
-to each dose, the same-look correlation is 1/3 under proportional
-information accrual. List the experimental arms first and control last.
+Suppose the control arm is twice the size of each dose arm. For planned
+allocation 1:1:2, proportional accrual of null information gives a
+same-look correlation of 1/3. List the doses in hypothesis order and
+the control last in `allocation`. The diagonal entries of the event
+table are dose-plus-control totals. The off-diagonal entries count
+the shared control once per pair.
 
 ```r
-event <- data.frame(
-  H1 = c(1, 2, 1), H2 = c(1, 2, 2),
-  Analysis = 1, Event = c(300, 300, 200)
+library(wpgsd)
+arms <- data.frame(
+  Population = c("Dose 1", "Dose 2", "Control"),
+  Interim = c(100, 100, 200), Final = c(200, 200, 400)
 )
-wpgsd::generate_corr(event, type = "common_control", allocation = c(1, 1, 2))
+event <- generate_event_table_cc(arms, c("Dose 1 vs. Control", "Dose 2 vs. Control"))
+corr <- generate_corr(event, type = "common_control", allocation = c(1, 1, 2))
+
+# Equal alpha weights and full transfer to the remaining hypothesis.
+w <- c(.5, .5)
+m <- matrix(c(0, 1, 1, 0), 2)
+spend <- c(.005, .025)
+set.seed(55)
+bounds <- generate_bounds(type = 1, k = 2, w = w, m = m, corr = corr, cum_alpha = spend)
+obs <- data.frame(Analysis = 1:2, H1 = c(.004, .20), H2 = c(.50, .001))
+closed_test(bounds, obs)
+adjusted_seq_p(obs, w, m, corr, k = 2, type = 1, cum_alpha = spend)$adjusted
 ```
 
-For information that accrues in different proportions across analyses,
-omit `allocation` and use cumulative null information in the event table.
-The diagonal entries are comparison totals and the off-diagonal entries
-are the common control's information.
+At interim, H1 crosses its singleton boundary but misses the joint
+boundary. At final, H2 crosses both its singleton and the joint boundary.
+Both hypotheses now meet the requirements for rejection. H1's adjusted
+sequential p-value is 0.020 because its interim crossing still counts.
 
-## Current limitations
+The interim has half the planned information and spends 20% of the
+one-sided alpha. The graph weights `w` split alpha between hypotheses.
+The allocation weights describe how participants are randomized.
 
-There are some limitations that are currently being addressed.
-Please use the package with caution in production environments.
+## Choosing inputs
 
-- The current implementation may have limitations when handling more
-  complex scenarios beyond what has been demonstrated.
-- The API is subject to potential breaking changes as it is currently
-  being reviewed and refactored.
-- Further validation is needed to ensure the reliability of the package.
-- More documentation is expected in the future releases.
+| Input | Interpretation |
+| --- | --- |
+| Overlapping or nested populations | Use `generate_corr(event)` with cumulative totals and all pairwise shared counts, including zeros. |
+| Common control | Specify `type = "common_control"`. Omit `allocation` if relative arm information varies across analyses and supply cumulative null information by arm. |
+| Correlations | Retain matrix labels or pass a `CorrelationMatrix` directly. For unlabeled matrices with multiple hypotheses and analyses, give `corr_order = "analysis"` or `"hypothesis"`. |
+| Spending | Type 0 uses weighted Bonferroni, type 1 a fixed cumulative schedule, type 2 a common spending function and type 3 separate spending with parametric adjustment. |
+| Inactive tests | Zero indicates no test. `NA` in a boundary table marks a hypothesis outside that intersection. |
+| Observations | Supply finite nominal p-values for every hypothesis at every observed analysis, starting at 1. A missing observation is an error. |
+
+## Scope
+
+The shared-control model assumes independent arm increments. A fixed
+allocation approximation for survival trials assumes comparable hazards
+and follow-up under the null. Counts for mixed contrasts alone cannot
+determine their signed correlations. For such designs supply an
+independently derived, labeled correlation matrix. Validate the model
+and numerical precision for the intended trial before using the results.
 
 ## References
 

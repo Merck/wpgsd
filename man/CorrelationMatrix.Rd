@@ -18,7 +18,8 @@ CorrelationMatrix(
 
 \item{n_analyses}{Integer number of analyses}
 
-\item{column_names}{Character vector of column names}
+\item{column_names}{Labels such as \code{H1_A1}. If no labels are provided
+here or on the matrix, the constructor assumes analysis-first order.}
 }
 \value{
 A CorrelationMatrix S7 object with validated matrix and metadata

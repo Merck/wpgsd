@@ -14,7 +14,8 @@ subset_event_table(x, analysis = NULL, hypotheses = NULL)
 \item{hypotheses}{Optional vector of hypothesis indices to include}
 }
 \value{
-A new EventTable object containing only the specified subset
+A new EventTable with consecutive indices. The \code{analysis_ids}
+and \code{hypothesis_ids} attributes of \verb{@data} retain the original IDs.
 }
 \description{
 Extract a subset of an EventTable object based on analysis numbers

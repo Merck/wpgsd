@@ -44,6 +44,7 @@ reference:
   - title: "Statistical Testing and Analysis"
     desc: "Core statistical procedures for group sequential designs"
     contents:
+      - adjusted_seq_p
       - calc_seq_p
       - closed_test
       - generate_bounds

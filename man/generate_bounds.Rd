@@ -8,9 +8,9 @@ alpha spending for all hypotheses}
 generate_bounds(
   type = 1,
   k = 2,
-  w = w,
-  m = m,
-  corr = corr,
+  w,
+  m,
+  corr,
   alpha = 0.025,
   cum_alpha = NULL,
   maxpts = 50000,
@@ -18,17 +18,18 @@ generate_bounds(
   tol = 1e-10,
   sf = gsDesign::sfHSD,
   sfparm = -4,
-  t = c(0.5, 1),
-  ...
+  t = seq_len(k)/k,
+  ...,
+  corr_order = NULL
 )
 }
 \arguments{
 \item{type}{Boundary type.
 \itemize{
-\item \code{0} = Bonferroni. Separate alpha spending for each hypotheses.
+\item \code{0} = Bonferroni. Separate alpha spending for each hypothesis.
 \item \code{1} = Fixed alpha spending for all hypotheses. Method 3a in the manuscript.
 \item \code{2} = Overall alpha spending for all hypotheses. Method 3b in the manuscript.
-\item \code{3} = Separate alpha spending for each hypotheses. Method 3c in the manuscript.
+\item \code{3} = Separate alpha spending for each hypothesis. Method 3c in the manuscript.
 }}
 
 \item{k}{Number of analyses up to the current analysis.}
@@ -37,13 +38,14 @@ generate_bounds(
 
 \item{m}{Transition matrix.}
 
-\item{corr}{Correlation matrix of all test statistics up to the
-current analysis. dim = k * length(w).}
+\item{corr}{A labeled correlation matrix of dimension \code{k * length(w)}
+from \code{\link[=generate_corr]{generate_corr()}} or \code{\link[=compute_correlations]{compute_correlations()}}, or a
+\link{CorrelationMatrix} from \code{\link[=generate_corr_s7]{generate_corr_s7()}}.}
 
-\item{alpha}{Overall alpha.}
+\item{alpha}{Overall one-sided significance level.}
 
-\item{cum_alpha}{Cumulative alpha spent at each analysis.
-Only required for \code{type = 1}.}
+\item{cum_alpha}{For type 1 only, a nondecreasing vector of \code{k} cumulative
+error probabilities in \verb{[0, alpha]}. A zero increment skips the analysis.}
 
 \item{maxpts}{GenzBretz function maximum number of function values
 as integer.}
@@ -52,35 +54,27 @@ as integer.}
 
 \item{tol}{Find root tolerance.}
 
-\item{sf}{A list of alpha spending functions to spend alpha for
-each hypotheses.
-\itemize{
-\item If \code{type = 0} or \code{3} then length equals to number of hypotheses.
-\item If \code{type = 1} then \code{sf} is not needed.
-\item If \code{type = 2} then only the first component is used.
-}}
+\item{sf}{Spending function, or a list of functions for each hypothesis.}
 
-\item{sfparm}{A list of parameters to be supplied to sfs.
-\itemize{
-\item If \code{type = 0} or \code{3} then length equals to number of hypotheses.
-\item If \code{type = 1} then \code{sfparm} is not needed.
-\item If \code{type = 2} then only the first component is used.
-}}
+\item{sfparm}{Spending function parameter, or a list by hypothesis.}
 
-\item{t}{A list of information fraction used for alpha spending,
-may be different from the actual information fraction.
-Each component corresponds to a hypothesis.
-\itemize{
-\item If \code{type = 0} or \code{3} then length equals to number of hypotheses.
-\item If \code{type = 1} then \code{t} is not needed.
-\item If \code{type = 2} then only the first component is used.
-}}
+\item{t}{Spending times, or a list of time vectors by hypothesis.
+Each vector has length \code{k}. Spending times may differ from information
+fractions. Types 0 and 3 allow separate specifications. Type 2 uses
+a shared specification (the first element for a list). Type 1 ignores
+\code{sf}, \code{sfparm} and \code{t}.}
 
 \item{...}{Additional arguments.}
+
+\item{corr_order}{For an unlabeled matrix with multiple hypotheses and
+analyses, specify \code{"analysis"} for H1_A1, H2_A1, H1_A2, ... or
+\code{"hypothesis"} for H1_A1, H1_A2, H2_A1, ... . Labels take precedence.}
 }
 \value{
-A tibble with \code{k * (2^(n_hypotheses - 1))} rows of
-p-value boundaries. Inflation factor is also provided if \code{type = 3}.
+A tibble with \code{k * (2^length(w) - 1)} rows of nominal p-value
+boundaries, one for each analysis and local intersection. A zero
+marks an inactive test. \code{NA} indicates a nonmember. Type 3 includes
+the inflation factor \code{xi} for each active analysis.
 }
 \description{
 Compute p-value boundaries of the parametric MTP method with overall

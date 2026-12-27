@@ -23,7 +23,12 @@
 #' @param p_obs A tibble of observed p-values containing columns
 #'   `Analysis`, `H1`, `H2`, etc.
 #'
-#' @return An outcome matrix summarizing the testing results.
+#' @details Each local intersection remains rejected once any member crosses
+#'   a positive boundary (including equality). Zero means no test. An elementary
+#'   hypothesis succeeds once all its intersections have crossed by that look.
+#'   Provide one row of finite p-values per analysis, starting at 1.
+#' @return A data frame with cumulative decisions at each analysis.
+#'   `Success` means rejected and `Fail` means not rejected so far.
 #'
 #' @importFrom dplyr %>% filter num_range select
 #'
@@ -46,57 +51,84 @@
 #'
 #' closed_test <- closed_test(bound, p_obs)
 closed_test <- function(bounds, p_obs) {
-  n_analyses <- max(p_obs$Analysis)
-  n_hypotheses <- ncol(p_obs) - 1
-
-  result <- NULL
-
-  for (i in 1:n_analyses) {
-    # results comparing p-value with bound at current analysis
-    p_tmp <- p_obs %>%
-      filter(Analysis == i) %>%
-      select(num_range("H", 1:n_hypotheses))
-    bounds_tmp <- bounds %>%
-      filter(Analysis == i) %>%
-      select(num_range("H", 1:n_hypotheses))
-    test_raw <- c(unlist(p_tmp)) < t(bounds_tmp)
-
-    # number of intersection hypothesis
-    n_inter <- ncol(test_raw)
-
-    # initial testing result of each intersection hypothesis
-    test_inter <- apply(test_raw, 2, any, na.rm = TRUE)
-
-    # if a hypothesis was rejected in a previous analysis, then all
-    # intersection hypothesis including that hypothesis is rejected
-    if (i != 1) {
-      # previous testing results
-      prev_res <- apply(result %>% dplyr::select(num_range("H", 1:n_hypotheses)), 2, any)
-      # hypothesis number that was rejected in any previous analyses
-      prev_reject <- c(1:n_hypotheses)[prev_res]
-      # intersection hypothesis that includes previous rejected hypothesis
-      inter_reject <- matrix(!is.na(test_raw[prev_reject, ]), ncol = n_inter)
-      indx_inter_reject <- c(1:n_inter)[apply(inter_reject, 2, sum) > 0]
-      # convert testing result to TRUE for above intersection hypothesis
-      test_inter[indx_inter_reject] <- TRUE
-    }
-
-    # testing result of each elementary hypothesis
-    test_tmp <- rep(NA, n_hypotheses)
-    for (j in 1:n_hypotheses) {
-      indx <- !is.na(test_raw[j, ])
-      test_elem <- all(test_inter[indx])
-      test_tmp[j] <- test_elem
-    }
-    names(test_tmp) <- paste("H", 1:n_hypotheses, sep = "")
-    test_tmp <- data.frame(t(test_tmp))
-    test_tmp$Analysis <- paste("Analysis", i)
-    result <- dplyr::bind_rows(result, test_tmp)
+  if (!is.data.frame(bounds) || !all(c("Analysis", "Hypotheses") %in% names(bounds))) {
+    stop("Supply a boundary table from generate_bounds().", call. = FALSE)
   }
+  bounds <- as.data.frame(bounds)
+  h <- hypothesis_columns(bounds)
+  p <- observed_p_values(p_obs, h)
+  labels <- unique(as.character(bounds$Hypotheses))
+  sets <- lapply(labels, intersection_members, h = h)
+  keys <- vapply(sets, paste, collapse = ", ", FUN.VALUE = character(1))
+  if (anyDuplicated(keys) || length(keys) != 2^length(h) - 1) {
+    stop("Missing or duplicate intersection hypotheses.", call. = FALSE)
+  }
+  # Membership is a property of the design, independent of observations.
+  member <- do.call(rbind, lapply(sets, function(s) h %in% s))
+  crossed <- rep(FALSE, length(labels))
+  result <- matrix("Fail", nrow(p), length(h), dimnames = list(NULL, h))
+  for (i in seq_len(nrow(p))) {
+    at_look <- bounds[bounds$Analysis == i, , drop = FALSE]
+    idx <- match(labels, at_look$Hypotheses)
+    if (nrow(at_look) != length(labels) || anyNA(idx)) {
+      stop("Each analysis needs one row per intersection.", call. = FALSE)
+    }
+    limits <- as.matrix(at_look[idx, h, drop = FALSE])
+    if (!is.numeric(limits) || any(!is.na(limits[!member])) ||
+        any(!is.finite(limits[member]) | limits[member] < 0 | limits[member] > 1)) {
+      stop("Invalid or missing boundary for an intersection.", call. = FALSE)
+    }
+    # Zero is an inactive boundary, even if an observed p-value underflows.
+    hit <- member & limits > 0 & sweep(limits, 2, p[i, ], ">=")
+    crossed <- crossed | rowSums(hit) > 0
+    for (j in seq_along(h)) {
+      if (all(crossed[member[, j]])) result[i, j] <- "Success"
+    }
+  }
+  data.frame(result, Analysis = paste("Analysis", seq_len(nrow(p))), stringsAsFactors = FALSE)
+}
 
-  result[result == TRUE] <- "Success"
-  result[result == FALSE] <- "Fail"
-  rownames(result) <- NULL
+hypothesis_columns <- function(x) {
+  h <- grep("^H[0-9]+$", names(x), value = TRUE)
+  expected <- paste0("H", seq_along(h))
+  if (!length(h) || !setequal(h, expected)) {
+    stop("Expected consecutive hypothesis columns H1, H2, ...", call. = FALSE)
+  }
+  expected
+}
 
-  return(result)
+intersection_members <- function(label, h) {
+  if (!is.character(label) || length(label) != 1L || is.na(label)) {
+    stop("Expected one intersection label.", call. = FALSE)
+  }
+  ids <- trimws(strsplit(label, ",", fixed = TRUE)[[1]])
+  if (!length(ids) || anyDuplicated(ids) || !all(ids %in% h)) {
+    stop("Invalid intersection label: ", label, call. = FALSE)
+  }
+  h[h %in% ids]
+}
+
+# Join by analysis ID, never by row position. Later observations are not
+# required when computing a sequential p-value at an earlier analysis.
+observed_p_values <- function(p_obs, h, look = NULL) {
+  if (!is.data.frame(p_obs) || anyDuplicated(names(p_obs)) ||
+      !identical(hypothesis_columns(p_obs), h)) {
+    stop("Observed hypothesis columns must match the design.", call. = FALSE)
+  }
+  id <- intersect(c("Analysis", "analysis"), names(p_obs))
+  if (length(id) != 1L) stop("Supply an Analysis column in p_obs.", call. = FALSE)
+  times <- p_obs[[id]]
+  if (!length(times) || !is.numeric(times) || any(!is.finite(times)) ||
+      any(times < 1 | times != floor(times)) || anyDuplicated(times)) {
+    stop("Analysis IDs must be unique positive integers.", call. = FALSE)
+  }
+  if (is.null(look)) look <- max(times)
+  if (look > length(times) || !all(seq_len(look) %in% times)) {
+    stop("Missing analysis in p_obs.", call. = FALSE)
+  }
+  p <- as.matrix(as.data.frame(p_obs)[match(seq_len(look), times), h, drop = FALSE])
+  if (!is.numeric(p) || any(!is.finite(p)) || any(p < 0 | p > 1)) {
+    stop("Observed p-values must be finite and in [0, 1] at every tested look.", call. = FALSE)
+  }
+  p
 }

@@ -75,8 +75,8 @@ check_event_data <- function(event) {
 #' @inheritParams generate_corr
 #'
 #' @return If return_matrix=TRUE, returns a symmetric correlation matrix
-#'   ordered by hypothesis then analysis. Use [generate_corr()] for the
-#'   analysis-first ordering expected by [generate_bounds()].
+#'   ordered by hypothesis then analysis. [generate_bounds()] accepts
+#'   both this labeled order and the analysis-first order of [generate_corr()].
 #'   If return_matrix=FALSE, returns a data frame with columns H1, H2, Analysis1,
 #'   Analysis2, Correlation.
 #'
@@ -105,8 +105,12 @@ compute_correlations <- function(event, check = TRUE, return_matrix = TRUE,
                                  type = c("overlap_population", "common_control"),
                                  allocation = NULL) {
   type <- match.arg(type)
-  if (!is.null(allocation) && type != "common_control") {
-    stop("Specify type = 'common_control' to use allocation.", call. = FALSE)
+  design <- attr(event, "comparison_type")
+  if (identical(design, "mixed_contrasts")) {
+    stop("Mixed arm contrasts require a signed covariance matrix.", call. = FALSE)
+  }
+  if ((!is.null(allocation) || identical(design, "common_control")) && type != "common_control") {
+    stop("Specify type = 'common_control' for shared-control counts or allocation.", call. = FALSE)
   }
 
   # Perform input validation if requested
@@ -117,104 +121,50 @@ compute_correlations <- function(event, check = TRUE, return_matrix = TRUE,
   M <- max(event$H1, event$H2)
   K <- max(event$Analysis)
 
+  if (check && nrow(event) != K * M * (M + 1) / 2) {
+    stop("Supply all comparison totals and pairwise counts at every look, including zero overlaps.", call. = FALSE)
+  }
   if (type == "common_control") {
     results <- common_control_pairs(event, M, K, allocation)
-    if (!return_matrix) return(results)
-    return(gen_corr(results, M = M, K = K))
-  }
-
-  results <- data.frame(
-    H1 = integer(0),
-    H2 = integer(0),
-    Analysis1 = integer(0),
-    Analysis2 = integer(0),
-    Correlation = numeric(0)
-  )
-
-  # Compute correlations for all pairs of test statistics
-  for (m1 in seq_len(M)) {
-    for (k1 in seq_len(K)) {
-      for (m2 in seq_len(M)) {
-        for (k2 in seq_len(K)) {
-          if (m1 == m2 && k1 == k2) {
-            # Diagonal correlation is 1
-            corr_val <- 1
-          } else if (m1 == m2) {
-            # Same hypothesis, different analyses: n_mk1 / sqrt(n_mk1 * n_mk2)
-            n_mk1_row <- event[event$H1 == m1 & event$H2 == m1 & event$Analysis == k1, ]
-            n_mk2_row <- event[event$H1 == m2 & event$H2 == m2 & event$Analysis == k2, ]
-
-            if (nrow(n_mk1_row) > 0 && nrow(n_mk2_row) > 0) {
-              n_mk1 <- n_mk1_row$Event[1]
-              n_mk2 <- n_mk2_row$Event[1]
-              if (k1 <= k2) {
-                corr_val <- n_mk1 / sqrt(n_mk1 * n_mk2)
-              } else {
-                corr_val <- n_mk2 / sqrt(n_mk1 * n_mk2)
-              }
-            } else {
-              next # Skip if data not available
-            }
-          } else if (k1 == k2) {
-            # Same analysis, different hypotheses: n_m1m2k / sqrt(n_m1k * n_m2k)
-            # Find the off-diagonal entry
-            if (m1 < m2) {
-              off_diag_row <- event[event$H1 == m1 & event$H2 == m2 & event$Analysis == k1, ]
-            } else {
-              off_diag_row <- event[event$H1 == m2 & event$H2 == m1 & event$Analysis == k1, ]
-            }
-
-            n_m1k_row <- event[event$H1 == m1 & event$H2 == m1 & event$Analysis == k1, ]
-            n_m2k_row <- event[event$H1 == m2 & event$H2 == m2 & event$Analysis == k1, ]
-
-            if (nrow(off_diag_row) > 0 && nrow(n_m1k_row) > 0 && nrow(n_m2k_row) > 0) {
-              n_m1m2k <- off_diag_row$Event[1]
-              n_m1k <- n_m1k_row$Event[1]
-              n_m2k <- n_m2k_row$Event[1]
-              corr_val <- n_m1m2k / sqrt(n_m1k * n_m2k)
-            } else {
-              next # Skip if data not available
-            }
-          } else {
-            # Different hypotheses and analyses: n_m1m2k1 / sqrt(n_m1k1 * n_m2k2)
-            # Find the off-diagonal entry for the earlier analysis
-            if (m1 < m2) {
-              off_diag_row <- event[event$H1 == m1 & event$H2 == m2 & event$Analysis == min(k1, k2), ]
-            } else {
-              off_diag_row <- event[event$H1 == m2 & event$H2 == m1 & event$Analysis == min(k1, k2), ]
-            }
-
-            n_m1k1_row <- event[event$H1 == m1 & event$H2 == m1 & event$Analysis == k1, ]
-            n_m2k2_row <- event[event$H1 == m2 & event$H2 == m2 & event$Analysis == k2, ]
-
-            if (nrow(off_diag_row) > 0 && nrow(n_m1k1_row) > 0 && nrow(n_m2k2_row) > 0) {
-              n_m1m2_early <- off_diag_row$Event[1]
-              n_m1k1 <- n_m1k1_row$Event[1]
-              n_m2k2 <- n_m2k2_row$Event[1]
-              corr_val <- n_m1m2_early / sqrt(n_m1k1 * n_m2k2)
-            } else {
-              next # Skip if data not available
-            }
-          }
-
-          # Add result
-          results <- rbind(results, data.frame(
-            H1 = m1,
-            H2 = m2,
-            Analysis1 = k1,
-            Analysis2 = k2,
-            Correlation = corr_val
-          ))
-        }
-      }
-    }
-  }
-
-  if (return_matrix) {
-    return(gen_corr(results, M = M, K = K))
   } else {
-    return(results)
+    counts <- array(NA_real_, c(M, M, K))
+    counts[cbind(event$H1, event$H2, event$Analysis)] <- event$Event
+    results <- correlation_pairs(M, K)
+    i <- results$H1
+    j <- results$H2
+    k <- results$Analysis1
+    l <- results$Analysis2
+    shared <- counts[cbind(pmin(i, j), pmax(i, j), pmin(k, l))]
+    first <- counts[cbind(i, i, k)]
+    second <- counts[cbind(j, j, l)]
+    if (check && any(first <= 0)) {
+      stop("Each hypothesis needs positive information at every look.", call. = FALSE)
+    }
+    results$Correlation <- shared / sqrt(first * second)
   }
+  if (!check && !return_matrix) return(results)
+  corr <- gen_corr(results, M = M, K = K)
+  if (check) validate_correlation(corr)
+  if (return_matrix) corr else results
+}
+
+correlation_pairs <- function(M, K) {
+  pairs <- expand.grid(
+    Analysis2 = seq_len(K), H2 = seq_len(M),
+    Analysis1 = seq_len(K), H1 = seq_len(M), KEEP.OUT.ATTRS = FALSE
+  )
+  pairs[c("H1", "H2", "Analysis1", "Analysis2")]
+}
+
+validate_correlation <- function(corr) {
+  if (!is.numeric(corr) || any(!is.finite(corr)) ||
+      !isSymmetric(unname(corr), tol = 1e-10) || any(abs(diag(corr) - 1) > 1e-10) ||
+      any(abs(corr) > 1 + 1e-10) ||
+      min(eigen(corr, symmetric = TRUE, only.values = TRUE)$values) < -1e-10) {
+    stop("Expected a finite, symmetric, positive semidefinite correlation matrix with unit diagonal.",
+         call. = FALSE)
+  }
+  invisible(TRUE)
 }
 
 #' Convert correlation data frame to correlation matrix
@@ -331,10 +281,7 @@ common_control_pairs <- function(event, M, K, allocation) {
   variance <- 1 / info
   control_var <- variance[M + 1, ]
   contrast_var <- sweep(variance[seq_len(M), , drop = FALSE], 2, control_var, "+")
-  pairs <- expand.grid(
-    Analysis2 = seq_len(K), H2 = seq_len(M),
-    Analysis1 = seq_len(K), H1 = seq_len(M), KEEP.OUT.ATTRS = FALSE
-  )
+  pairs <- correlation_pairs(M, K)
   later <- pmax(pairs$Analysis1, pairs$Analysis2)
   covariance <- control_var[later]
   same <- pairs$H1 == pairs$H2

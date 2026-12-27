@@ -24,7 +24,7 @@ editor_options:
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  error = TRUE,
+  error = FALSE,
   fig.align = "center"
 )
 ```

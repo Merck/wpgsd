@@ -68,20 +68,19 @@
 #'   ]
 #' )
 find_astar <- function(a, alpha_prev = NULL, astar, w, sig, maxpts = 50000, abseps = 0.00001, ...) {
-  # Remove column name for proper pmvnorm run
-  colnames(sig) <- NULL
+  sig <- unname(sig)
 
   if (is.null(alpha_prev)) {
     res <- 1 - a - mvtnorm::pmvnorm(
       lower = -Inf,
-      upper = qnorm(1 - w * astar),
+      upper = qnorm(pmin(1, w * astar), lower.tail = FALSE),
       sigma = sig,
       algorithm = mvtnorm::GenzBretz(maxpts = maxpts, abseps = abseps)
     )
   } else {
     res <- 1 - a - mvtnorm::pmvnorm(
       lower = -Inf,
-      upper = c(qnorm(1 - alpha_prev), qnorm(1 - w * astar)),
+      upper = c(qnorm(alpha_prev, lower.tail = FALSE), qnorm(pmin(1, w * astar), lower.tail = FALSE)),
       sigma = sig,
       algorithm = mvtnorm::GenzBretz(maxpts = maxpts, abseps = abseps)
     )

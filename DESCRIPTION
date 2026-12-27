@@ -40,7 +40,6 @@ Suggests:
     gt,
     haven,
     knitr,
-    purrr,
     reshape2,
     rmarkdown,
     roxygen2,

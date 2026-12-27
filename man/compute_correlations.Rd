@@ -32,8 +32,8 @@ many participants to control as to either experimental arm.}
 }
 \value{
 If return_matrix=TRUE, returns a symmetric correlation matrix
-ordered by hypothesis then analysis. Use \code{\link[=generate_corr]{generate_corr()}} for the
-analysis-first ordering expected by \code{\link[=generate_bounds]{generate_bounds()}}.
+ordered by hypothesis then analysis. \code{\link[=generate_bounds]{generate_bounds()}} accepts
+both this labeled order and the analysis-first order of \code{\link[=generate_corr]{generate_corr()}}.
 If return_matrix=FALSE, returns a data frame with columns H1, H2, Analysis1,
 Analysis2, Correlation.
 }

@@ -29,7 +29,6 @@ interpretation by adjusting for multiplicity created by testing multiple hypothe
 ```{r setup, message=FALSE, warning=FALSE}
 library(wpgsd)
 library(dplyr)
-library(purrr)
 library(tibble)
 library(gt)
 library(gsDesign)
@@ -38,7 +37,7 @@ library(gMCPLite)
 
 # Example Overview
 
-In a 2-arm controlled clinical trial with one primary endpoint, there are 3 null hypotheses based on populations defined defined by biomarker status.
+In a 2-arm controlled clinical trial with one primary endpoint, there are 3 null hypotheses based on populations defined by biomarker status.
 In each case the null hypothesis assumes no difference in the distribution of the time until a primary endpoint is reached between the treatment and control groups:
 
 - **H1**: Biomarker A positive population  
@@ -154,12 +153,8 @@ b_pos_FA <- get_events(2, "B positive")
 ab_pos_FA <- get_events(2, "AB positive")
 overall_FA <- get_events(2, "overall")
 
-# Calculate information fractions
-IF_IA <- c(
-  (a_pos_IA + overall_IA) / (a_pos_FA + overall_FA), # H1
-  (b_pos_IA + overall_IA) / (b_pos_FA + overall_FA), # H2
-  (ab_pos_IA + overall_IA) / (ab_pos_FA + overall_FA) # H3
-)
+# Use the cumulative events in each hypothesis population.
+IF_IA <- c(a_pos_IA / a_pos_FA, b_pos_IA / b_pos_FA, overall_IA / overall_FA)
 
 tibble(
   Hypothesis = c("H1", "H2", "H3"),
@@ -203,131 +198,62 @@ correlation_matrix %>%
   knitr::kable(caption = "Correlation Matrix (6x6)")
 ```
 
-## Sequential P-value Calculations
+## Sequential p-values for the local tests
+
+At each look, `adjusted_seq_p()` inverts each local test using only the
+observations through that look. The overall spending function uses the
+minimum interim information fraction. The correlation matrix uses each
+population's actual information. We set a seed because integration in
+higher dimensions can change the last few digits.
 
 ```{r}
-# Helper function for systematic calculations
-calculate_seq_p_systematic <- function(test_analysis, p_obs_IA, p_obs_FA, w, m, correlation_matrix, IF_IA) {
-  combinations <- c("H1, H2, H3", "H1, H2", "H1, H3", "H2, H3", "H1", "H2", "H3")
+observed <- tibble(
+  Analysis = 1:2,
+  H1 = c(p_obs_IA[1], p_obs_FA[1]),
+  H2 = c(p_obs_IA[2], p_obs_FA[2]),
+  H3 = c(p_obs_IA[3], p_obs_FA[3])
+)
+set.seed(1234)
+results <- lapply(1:2, function(look) {
+  adjusted_seq_p(
+    p_obs = observed[seq_len(look), ], w = w, m = m,
+    corr = correlation_matrix, k = 2, test_analysis = look,
+    type = 2, sf = gsDesign::sfHSD, sfparm = -4, t = c(min(IF_IA), 1)
+  )
+})
 
-  results <- map_dfr(combinations, ~ {
-    seq_p <- calc_seq_p(
-      test_analysis = test_analysis,
-      test_hypothesis = .x,
-      p_obs = tibble(
-        analysis = 1:2,
-        H1 = c(p_obs_IA[1], p_obs_FA[1]),
-        H2 = c(p_obs_IA[2], p_obs_FA[2]),
-        H3 = c(p_obs_IA[3], p_obs_FA[3])
-      ),
-      alpha_spending_type = 2,
-      n_analysis = 2,
-      initial_weight = w,
-      transition_mat = m,
-      z_corr = correlation_matrix,
-      spending_fun = gsDesign::sfHSD,
-      spending_fun_par = -4,
-      info_frac = c(min(IF_IA), 1),
-      interval = c(1e-4, 0.2)
-    )
-
-    tibble(
-      combination = .x,
-      sequential_p = seq_p
-    )
-  })
-
-  return(results)
-}
-
-# Calculate for both interim and final analyses
-ia_results <- calculate_seq_p_systematic(1, p_obs_IA, p_obs_FA, w, m, correlation_matrix, IF_IA) %>%
-  mutate(analysis = "Interim")
-
-fa_results <- calculate_seq_p_systematic(2, p_obs_IA, p_obs_FA, w, m, correlation_matrix, IF_IA) %>%
-  mutate(analysis = "Final")
-```
-
-## Results Summary
-
-```{r}
-# Combined results table
-combined_results <- bind_rows(ia_results, fa_results)
-
-combined_results %>%
+bind_rows(results[[1]]$local, results[[2]]$local) %>%
   gt() %>%
-  tab_header(title = "Sequential p-values - Comprehensive Results") %>%
-  fmt_number(columns = "sequential_p", decimals = 4) %>%
-  tab_style(
-    style = cell_fill(color = "lightblue"),
-    locations = cells_body(rows = analysis == "Interim")
-  ) %>%
-  tab_style(
-    style = cell_fill(color = "lightgreen"),
-    locations = cells_body(rows = analysis == "Final")
-  )
+  tab_header(title = "Sequential p-values for all seven local tests") %>%
+  fmt_number(columns = p, decimals = 4)
 ```
 
-## Adjusted Sequential P-values
+## Adjusted sequential p-values and decisions
+
+For each elementary hypothesis, take the largest sequential p-value
+among all intersections containing that hypothesis, including its
+singleton. The `limiting` column identifies an intersection attaining
+that maximum. A value at or below 0.025 means all required local tests
+have crossed by this look.
 
 ```{r}
-# Calculate adjusted sequential p-values (max over relevant combinations)
-calculate_adjusted <- function(results_df) {
-  h1_adj <- max(
-    results_df$sequential_p[results_df$combination == "H1, H2, H3"],
-    results_df$sequential_p[results_df$combination == "H1, H2"],
-    results_df$sequential_p[results_df$combination == "H1, H3"],
-    results_df$sequential_p[results_df$combination == "H1"]
-  )
-
-  h2_adj <- max(
-    results_df$sequential_p[results_df$combination == "H1, H2, H3"],
-    results_df$sequential_p[results_df$combination == "H1, H2"],
-    results_df$sequential_p[results_df$combination == "H2, H3"],
-    results_df$sequential_p[results_df$combination == "H2"]
-  )
-
-  h3_adj <- max(
-    results_df$sequential_p[results_df$combination == "H1, H2, H3"],
-    results_df$sequential_p[results_df$combination == "H1, H3"],
-    results_df$sequential_p[results_df$combination == "H2, H3"],
-    results_df$sequential_p[results_df$combination == "H3"]
-  )
-
-  tibble(
-    hypothesis = c("H1", "H2", "H3"),
-    adjusted_sequential_p = c(h1_adj, h2_adj, h3_adj)
-  )
-}
-
-# Calculate for both analyses
-ia_adjusted <- calculate_adjusted(ia_results) %>% mutate(analysis = "Interim")
-fa_adjusted <- calculate_adjusted(fa_results) %>% mutate(analysis = "Final")
-
-adjusted_results <- bind_rows(ia_adjusted, fa_adjusted)
-
-adjusted_results %>%
+adjusted <- bind_rows(results[[1]]$adjusted, results[[2]]$adjusted)
+adjusted %>%
+  mutate(Decision = ifelse(p <= .025, "Reject", "No rejection")) %>%
   gt() %>%
-  tab_header(title = "Adjusted Sequential p-values") %>%
-  fmt_number(columns = "adjusted_sequential_p", decimals = 4) %>%
-  tab_style(
-    style = cell_fill(color = "pink"),
-    locations = cells_body(rows = adjusted_sequential_p <= 0.025)
-  )
+  tab_header(title = "Adjusted sequential p-values") %>%
+  fmt_number(columns = p, decimals = 4)
 ```
 
-# Interpretation and Conclusions
+Check the same decisions directly against the efficacy boundaries.
 
-The systematic approach demonstrates:
-
-1. **Interim Analysis**: Shows proper adjustment for multiplicity and sequential testing
-2. **Final Analysis**: Provides definitive conclusions with Type I error control
-3. **Efficiency**: Helper functions reduce code repetition by ~80% while maintaining accuracy
-4. **Flexibility**: Easy to modify for different hypothesis combinations or parameters
-
-The adjusted sequential p-values account for both:
-
-- **Multiple comparisons** (across populations)  
-- **Sequential testing** (interim and final analyses)
-
-Results highlighted in pink indicate rejection at α = 0.025 level.
+```{r}
+bounds <- generate_bounds(
+  type = 2, k = 2, w = w, m = m, corr = correlation_matrix,
+  sf = gsDesign::sfHSD, sfparm = -4, t = c(min(IF_IA), 1)
+)
+decisions <- closed_test(bounds, observed)
+stopifnot(all((adjusted$p <= .025) ==
+              as.vector(t(as.matrix(decisions[c("H1", "H2", "H3")]) == "Success"))))
+decisions
+```
