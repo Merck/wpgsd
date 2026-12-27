@@ -1,3 +1,12 @@
+# wpgsd (development version)
+
+- Use `type = "common_control"` in `generate_corr()`, `compute_correlations()`
+  and `generate_corr_s7()` for Dunnett comparisons. These now use arm
+  information or a fixed `allocation` to weight the shared control across
+  analyses. The default for overlapping populations is unchanged (#55).
+- `generate_event_table()` now returns integer hypothesis indices so its
+  output can go directly into the correlation functions and `EventTable()`.
+
 # wpgsd 0.3.0
 
 ## New Features

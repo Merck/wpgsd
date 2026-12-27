@@ -23,7 +23,36 @@
 #'   It contains 4 columns: `H1`, `H2`, `Analysis`, `Event`.
 #'   `H1` needs to be listed as 1, 2, 3, etc. as numbers.
 #'
-#' @return A correlation matrix.
+#' @param type Use `"overlap_population"` (default) for overlapping or nested
+#'   populations. Specify `"common_control"` for distinct experimental arms
+#'   each compared with the same control.
+#' @param allocation Optional fixed positive randomization weights for
+#'   `type = "common_control"`, one per experimental arm in hypothesis order
+#'   followed by the control. For example, `c(1, 1, 2)` allocates twice as
+#'   many participants to control as to either experimental arm.
+#'
+#' @details
+#' For overlapping populations the numerator is the count shared at the
+#' earlier analysis. For a common control, supply the upper triangle at each
+#' analysis. Each diagonal contains the experimental plus control total and
+#' every off-diagonal contains the same control count. Counts are cumulative.
+#'
+#' With `allocation = NULL`, the common-control calculation treats the
+#' arm counts as cumulative null information. With fixed `allocation`, it
+#' divides the pooled count (counting control once) in the specified ratios.
+#' For survival endpoints this approximation assumes comparable follow-up
+#' and event rates under the null. If relative information changes over
+#' time, supply cumulative arm information in the table and omit `allocation`.
+#' Observed event differences alone need not reflect randomization.
+#'
+#' For independent arm scores with independent increments, an arm estimate
+#' has variance equal to the reciprocal of its information. Its covariance
+#' across two analyses equals its variance at the later analysis. Distinct
+#' comparisons share only the control term. Standardizing the resulting
+#' contrast covariances gives the correlations.
+#'
+#' @return A correlation matrix ordered by analysis then hypothesis, suitable
+#'   for [generate_bounds()].
 #'
 #' @importFrom dplyr filter select %>%
 #'
@@ -56,9 +85,23 @@
 #'   2, 3, 2, 170
 #' )
 #'
-#' # Generate correlation from events
-#' gs_corr <- generate_corr(event)
-generate_corr <- function(event) {
+#' # Treat the Table 2 counts as cumulative null information by arm
+#' gs_corr <- generate_corr(event, type = "common_control")
+#'
+#' # Two doses with twice as many participants on control
+#' doses <- data.frame(H1 = c(1, 2, 1), H2 = c(1, 2, 2),
+#'                     Analysis = 1, Event = c(300, 300, 200))
+#' generate_corr(doses, type = "common_control", allocation = c(1, 1, 2))
+generate_corr <- function(event, type = c("overlap_population", "common_control"),
+                          allocation = NULL) {
+  type <- match.arg(type)
+  if (type == "common_control" || !is.null(allocation)) {
+    corr <- compute_correlations(event, type = type, allocation = allocation)
+    corr <- analysis_order(corr, max(event$Analysis))
+    rownames(corr) <- NULL
+    return(corr)
+  }
+
   elem <- event %>% subset(H1 == H2)
   inter <- event %>% subset(H1 != H2)
   n_hypotheses <- max(as.numeric(elem$H1))

@@ -29,7 +29,7 @@ print(event_table)
 
 # Use with generate_corr (currently expects tibble/data.frame)
 # The @data slot extracts the underlying tibble
-correlation_matrix <- generate_corr(event_table@data)
+correlation_matrix <- generate_corr(event_table@data, type = "common_control")
 print("Generated correlation matrix:")
 print(correlation_matrix)
 

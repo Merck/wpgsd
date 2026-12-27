@@ -117,8 +117,8 @@ event <- tibble::tribble(
   2, 3, 2, 170
 )
 
-# Generate correlation from events
-gs_corr <- generate_corr(event)
+# Treat Table 2 as cumulative null information for a shared control
+gs_corr <- generate_corr(event, type = "common_control")
 
 # Generate bounds
 generate_bounds(

@@ -24,7 +24,7 @@ editor_options:
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  error = TRUE,
+  error = FALSE,
   fig.align = "center"
 )
 ```
@@ -103,10 +103,10 @@ hplot
 
 ## Event Counts
 
-We assume approximately balanced event counts across treatment arms
-with three analyses: two interim analyses (IA1 at ~30% information,
-IA2 at ~60% information) and a final analysis (FA). For OS, events
-are deaths observed in each dose-versus-control comparison.
+We use expected event counts under the common null as proxies for
+cumulative information in each arm. We plan two interim analyses
+(IA1 at about 30% information and IA2 at about 60%) and a final analysis
+(FA). The endpoint is overall survival, so the events are deaths.
 
 | Treatment Arm | Events at IA1 | Events at IA2 | Events at FA |
 |:-------------:|:-------------:|:-------------:|:------------:|
@@ -158,35 +158,32 @@ event %>%
 
 ## Computing Correlations
 
-The correlation between test statistics follows the formula
-(@anderson2022unified):
+Use `type = "common_control"` when every experimental arm is compared
+with the same control. The default event-overlap calculation applies to
+populations sharing observations in a single treatment comparison.
 
-$$\text{Corr}(Z_{ik}, Z_{i'k'}) = \frac{n_{i \wedge i', k \wedge k'}}{\sqrt{n_{ik} \cdot n_{i'k'}}}$$
+Let $I_{ik}$ and $I_{Ck}$ denote cumulative information for dose $i$
+and control at analysis $k$. For independent arm estimates, the
+variance of the difference between dose $i$ and control is
+$V_{ik}=1/I_{ik}+1/I_{Ck}$. With independent score increments, the
+covariance of two estimates for the same arm is its variance at the
+later analysis. For $k \le l$ this gives
 
-where $n_{i \wedge i', k \wedge k'}$ denotes the number of events
-included in both $Z_{ik}$ and $Z_{i'k'}$.
+$$
+\operatorname{Corr}(Z_{ik},Z_{jl}) =
+\begin{cases}
+\sqrt{V_{il}/V_{ik}} & i=j,\\
+1/(I_{Cl}\sqrt{V_{ik}V_{jl}}) & i\ne j.
+\end{cases}
+$$
 
-For the Dunnett-type design, the shared events between two different
-dose-versus-control comparisons at the same analysis are the control
-arm events. For example, at the first interim analysis:
-
-$$\text{Corr}(Z_{1,1}, Z_{2,1}) = \frac{n_{\text{control, IA1}}}{\sqrt{n_{1,1} \cdot n_{2,1}}} = \frac{21}{\sqrt{41 \cdot 43}} \approx 0.500$$
-
-With three analyses, the correlation matrix is $6 \times 6$ (2
-hypotheses $\times$ 3 analyses). This exercises the general
-correlation formula for all four cases:
-
-1.  **Same hypothesis, same analysis**: $\text{Corr} = 1$
-2.  **Same hypothesis, different analyses** ($k < k'$):
-    $\text{Corr}(Z_{i,k}, Z_{i,k'}) = \sqrt{n_{ik}/n_{ik'}}$
-3.  **Different hypotheses, same analysis**:
-    $\text{Corr}(Z_{i,k}, Z_{i',k}) = n_{\text{control},k}/\sqrt{n_{ik} \cdot n_{i'k}}$
-4.  **Different hypotheses, different analyses** ($k < k'$):
-    $\text{Corr}(Z_{i,k}, Z_{i',k'}) = n_{\text{control},k}/\sqrt{n_{ik} \cdot n_{i'k'}}$
+At IA1, the two dose comparisons therefore have correlation
+$\sqrt{20 \times 22 / (41 \times 43)}$. More information in the
+control arm reduces the contribution of control uncertainty to both
+comparisons.
 
 ```{r}
-# Generate correlation matrix
-corr <- generate_corr(event)
+corr <- generate_corr(event, type = "common_control")
 
 corr %>%
   as_tibble() %>%
@@ -195,104 +192,55 @@ corr %>%
   tab_header(title = "Correlation Matrix (6 x 6)")
 ```
 
-## Verification of Correlation Entries
+## Checking the entries
 
-We manually verify key entries of the correlation matrix to confirm
-correctness for the 2-hypothesis, 3-analysis scenario.
+We can check all three analysis blocks by constructing the covariance
+of the two dose differences at each look. The covariance between two
+looks is the block from the later look.
 
 ```{r}
-# --- Verification of key correlation entries ---
+control <- c(21, 42, 67)
+V1 <- 1 / c(20, 40, 65) + 1 / control
+V2 <- 1 / c(22, 44, 70) + 1 / control
 
-# Case 1: Same hypothesis, same analysis -> should be 1.0
-cat("Corr(Z_1,1, Z_1,1) =", corr[1, 1], " (expected: 1.0)\n")
-
-# Case 2: Different hypotheses, same analysis (IA1)
-# Corr(Z_1,1, Z_2,1) = n_control_IA1 / sqrt(n_H1_IA1 * n_H2_IA1) = 21 / sqrt(41 * 43)
-expected_12_ia1 <- 21 / sqrt(41 * 43)
-cat(
-  "Corr(Z_1,1, Z_2,1) =", round(corr[1, 2], 6),
-  " (expected:", round(expected_12_ia1, 6), ")\n"
+block <- function(k) {
+  matrix(c(V1[k], 1 / control[k], 1 / control[k], V2[k]), nrow = 2)
+}
+covariance <- rbind(
+  cbind(block(1), block(2), block(3)),
+  cbind(block(2), block(2), block(3)),
+  cbind(block(3), block(3), block(3))
 )
-
-# Case 3: Different hypotheses, same analysis (FA)
-# Corr(Z_1,3, Z_2,3) = n_control_FA / sqrt(n_H1_FA * n_H2_FA) = 67 / sqrt(132 * 137)
-expected_12_fa <- 67 / sqrt(132 * 137)
-cat(
-  "Corr(Z_1,3, Z_2,3) =", round(corr[5, 6], 6),
-  " (expected:", round(expected_12_fa, 6), ")\n"
-)
-
-# Case 4: Same hypothesis, different analyses (IA1 vs IA2)
-# Corr(Z_1,1, Z_1,2) = sqrt(n_H1_IA1 / n_H1_IA2) = sqrt(41 / 82)
-expected_11_ia1_ia2 <- sqrt(41 / 82)
-cat(
-  "Corr(Z_1,1, Z_1,2) =", round(corr[1, 3], 6),
-  " (expected:", round(expected_11_ia1_ia2, 6), ")\n"
-)
-
-# Case 5: Same hypothesis, different analyses (IA1 vs FA)
-# Corr(Z_1,1, Z_1,3) = sqrt(n_H1_IA1 / n_H1_FA) = sqrt(41 / 132)
-expected_11_ia1_fa <- sqrt(41 / 132)
-cat(
-  "Corr(Z_1,1, Z_1,3) =", round(corr[1, 5], 6),
-  " (expected:", round(expected_11_ia1_fa, 6), ")\n"
-)
-
-# Case 6: Same hypothesis, different analyses (IA2 vs FA)
-# Corr(Z_1,2, Z_1,3) = sqrt(n_H1_IA2 / n_H1_FA) = sqrt(82 / 132)
-expected_11_ia2_fa <- sqrt(82 / 132)
-cat(
-  "Corr(Z_1,2, Z_1,3) =", round(corr[3, 5], 6),
-  " (expected:", round(expected_11_ia2_fa, 6), ")\n"
-)
-
-# Case 7: Different hypotheses, different analyses (IA1 vs IA2)
-# Corr(Z_1,1, Z_2,2) = n_control_IA1 / sqrt(n_H1_IA1 * n_H2_IA2) = 21 / sqrt(41 * 86)
-expected_12_ia1_ia2 <- 21 / sqrt(41 * 86)
-cat(
-  "Corr(Z_1,1, Z_2,2) =", round(corr[1, 4], 6),
-  " (expected:", round(expected_12_ia1_ia2, 6), ")\n"
-)
-
-# Case 8: Different hypotheses, different analyses (IA2 vs FA)
-# Corr(Z_1,2, Z_2,3) = n_control_IA2 / sqrt(n_H1_IA2 * n_H2_FA) = 42 / sqrt(82 * 137)
-expected_12_ia2_fa <- 42 / sqrt(82 * 137)
-cat(
-  "Corr(Z_1,2, Z_2,3) =", round(corr[3, 6], 6),
-  " (expected:", round(expected_12_ia2_fa, 6), ")\n"
-)
-
-# Case 9: Different hypotheses, different analyses (IA1 vs FA)
-# Corr(Z_2,1, Z_1,3) = n_control_IA1 / sqrt(n_H2_IA1 * n_H1_FA) = 21 / sqrt(43 * 132)
-expected_21_ia1_fa <- 21 / sqrt(43 * 132)
-cat(
-  "Corr(Z_2,1, Z_1,3) =", round(corr[2, 5], 6),
-  " (expected:", round(expected_21_ia1_fa, 6), ")\n"
+stopifnot(
+  isTRUE(all.equal(unname(corr), cov2cor(covariance))),
+  all(eigen(corr, symmetric = TRUE)$values > 0)
 )
 ```
 
+## Unequal randomization
+
+Suppose both experimental arms have allocation ratio $A$ relative to
+control and information accrues in these proportions. The same-look
+correlation is $A/(1+A)$, as in the [multiarm, multistage design
+calculation](https://ageconsearch.umn.edu/record/340326/files/Blenkinsop.pdf#page=21).
+For a 1:1:2 design $A=1/2$, giving a correlation of $1/3$.
+
 ```{r}
-# Verify matrix is positive definite
-eigenvalues <- eigen(corr)$values
-cat("Eigenvalues:", round(eigenvalues, 6), "\n")
-cat("All positive:", all(eigenvalues > 0), "\n")
+unequal <- tibble(
+  H1 = c(1, 2, 1), H2 = c(1, 2, 2),
+  Analysis = 1, Event = c(300, 300, 200)
+)
+generate_corr(unequal, type = "common_control", allocation = c(1, 1, 2))
 ```
 
-The correlation matrix for this 2-hypothesis, 3-analysis Dunnett
-scenario has the following structure:
-
--   **Same analysis, different hypotheses**: Correlation $\approx 0.50$,
-    driven by the shared control arm. With balanced arms, this
-    approaches $n_C / (n_C + n_E) \approx 0.5$ when $n_C \approx n_E$.
--   **Same hypothesis, adjacent analyses**: Correlation
-    $\approx 0.71$ (IA1 vs IA2) and $\approx 0.79$ (IA2 vs FA),
-    following $\sqrt{n_{ik}/n_{ik'}}$.
--   **Same hypothesis, non-adjacent analyses**: Correlation
-    $\approx 0.56$ (IA1 vs FA), demonstrating the general formula for
-    $K > 2$ analyses.
--   **Different hypotheses, different analyses**: Correlation
-    $\approx 0.35$ (IA1 vs IA2) and $\approx 0.40$ (IA2 vs FA),
-    combining both sources of correlation.
+The optional `allocation` vector lists the doses in hypothesis order
+and control last. It divides the cumulative pooled event count (counting
+control once) among arms in the planned proportions at every look.
+For survival outcomes this assumes comparable follow-up, censoring and
+hazards under the null. A random imbalance in observed events need not
+imply unequal allocation. If arm information accrues in changing
+proportions, supply cumulative null information by look and omit
+`allocation`, as in the three-look example above.
 
 # Futility Bounds
 
@@ -304,11 +252,9 @@ Hwang-Shih-DeCani spending function.
 ```{r}
 # Group sequential design with non-binding futility
 # Average information fraction across hypotheses at each analysis
-IF_avg <- c(
-  mean(c(41 / 132, 43 / 137)),
-  mean(c(82 / 132, 86 / 137)),
-  1
-)
+IF_H1 <- V1[3] / V1
+IF_H2 <- V2[3] / V2
+IF_avg <- (IF_H1 + IF_H2) / 2
 
 gs_design <- gsDesign(
   k = 3,
@@ -352,14 +298,10 @@ bounds.
 
 ## Information Fractions
 
-Each hypothesis has its own information fraction based on the ratio of
-events at each analysis to the final analysis.
+Each comparison's information fraction is $V_{i3}/V_{ik}$, the squared
+correlation of that comparison's current and final test statistics.
 
 ```{r}
-# Information fractions for each hypothesis
-IF_H1 <- c(41 / 132, 82 / 132, 1)
-IF_H2 <- c(43 / 137, 86 / 137, 1)
-
 tibble(
   Hypothesis = c("H1", "H2"),
   `IF at IA1` = round(c(IF_H1[1], IF_H2[1]), 3),
@@ -558,18 +500,14 @@ This vignette demonstrates the WPGSD approach for a Dunnett-type
 dose-finding trial with 2 experimental arms versus a common control
 and 3 analyses (2 interims + final). Key observations:
 
-1.  **Correlation structure**: The shared control arm induces positive
-    correlations of approximately 0.50 between test statistics for
-    different dose-versus-control comparisons at the same analysis.
-    This correlation is substantial and directly exploitable by the
-    WPGSD approach.
+1.  The shared control induces a same-look correlation near 0.50 for
+    these nearly balanced arms. Allocating twice as many participants to
+    control as to each dose reduces the correlation to 1/3 under
+    proportional information accrual.
 
-2.  **Three analyses**: Using $K = 3$ analyses demonstrates the full
-    generality of the correlation formula. The within-hypothesis
-    correlations across non-adjacent analyses (e.g., IA1 vs. FA)
-    are correctly computed as $\sqrt{n_{ik}/n_{ik'}}$, and the
-    cross-hypothesis, cross-analysis correlations use the shared
-    events at the earlier analysis.
+2.  The same covariance formula applies to adjacent and non-adjacent
+    analyses. It accounts for both the control information and each
+    experimental arm's information.
 
 3.  **Bound improvement**: The WPGSD bounds are less conservative than
     Bonferroni bounds, providing increased nominal significance levels

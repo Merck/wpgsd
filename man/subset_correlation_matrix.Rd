@@ -30,7 +30,7 @@ event_data <- tibble(
   Analysis = c(1, 1, 1, 2, 2, 2),
   Event = c(155, 160, 85, 305, 320, 170)
 )
-corr_matrix <- generate_corr(event_data)
+corr_matrix <- generate_corr(event_data, type = "common_control")
 corr_obj <- CorrelationMatrix(
   matrix = corr_matrix,
   n_hypotheses = 2L,

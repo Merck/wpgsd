@@ -32,7 +32,7 @@
 #'   For example, `"CNSR"`.
 #'
 #' @return A list with two components:
-#'   - `event`: an event count table as input for [generate_bounds()].
+#'   - `event`: an event count table with integer hypothesis indices for [generate_corr()].
 #'   - `dsets`: analysis datasets of each hypothesis.
 #'
 #' @importFrom tibble tibble
@@ -79,8 +79,8 @@ generate_event_table <- function(paths, h_select,
         1, 0
       ))
       event_tmp <- tibble(
-        H1 = paste(j),
-        H2 = paste(j),
+        H1 = j,
+        H2 = j,
         Analysis = i,
         Event = sum(dset %>%
           filter(eval(str2expression(as.character(cnsr_var))) == 0) %>%
@@ -93,8 +93,8 @@ generate_event_table <- function(paths, h_select,
           h_var_k <- paste("H", k, sep = "")
 
           event_tmp <- tibble(
-            H1 = paste(k),
-            H2 = paste(j),
+            H1 = k,
+            H2 = j,
             Analysis = i,
             Event = sum(dset %>%
               filter(eval(str2expression(as.character(cnsr_var))) == 0 & eval(str2expression(as.character(h_var_k))) == 1) %>%

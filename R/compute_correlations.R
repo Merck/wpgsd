@@ -63,23 +63,27 @@ check_event_data <- function(event) {
 #' Compute correlations from event data
 #'
 #' @description
-#' Computes correlations between test statistics using the mathematically correct
-#' formulation that ensures positive definiteness and proper asymptotic properties.
+#' Computes correlations for overlapping populations or for comparisons
+#' against a common control. See [generate_corr()] for the assumptions and
+#' event-table layout for each design.
 #'
 #' @param event A data frame with columns H1, H2, Analysis, and Event containing
 #'   event count data for correlation computation
 #' @param check Logical indicating whether to perform input validation (default: TRUE)
 #' @param return_matrix Logical indicating whether to return as matrix (TRUE) or
 #'   data frame (FALSE). Default: TRUE
+#' @inheritParams generate_corr
 #'
-#' @return If return_matrix=TRUE, returns a symmetric correlation matrix.
+#' @return If return_matrix=TRUE, returns a symmetric correlation matrix
+#'   ordered by hypothesis then analysis. Use [generate_corr()] for the
+#'   analysis-first ordering expected by [generate_bounds()].
 #'   If return_matrix=FALSE, returns a data frame with columns H1, H2, Analysis1,
 #'   Analysis2, Correlation.
 #'
 #' @examples
 #' library(tibble)
 #'
-#' # Sample event data
+#' # Sample event data for overlapping populations
 #' event_data <- tribble(
 #'   ~H1, ~H2, ~Analysis, ~Event,
 #'   1, 1, 1, 80,
@@ -97,7 +101,14 @@ check_event_data <- function(event) {
 #' corr_df <- compute_correlations(event_data, return_matrix = FALSE)
 #'
 #' @export
-compute_correlations <- function(event, check = TRUE, return_matrix = TRUE) {
+compute_correlations <- function(event, check = TRUE, return_matrix = TRUE,
+                                 type = c("overlap_population", "common_control"),
+                                 allocation = NULL) {
+  type <- match.arg(type)
+  if (!is.null(allocation) && type != "common_control") {
+    stop("Specify type = 'common_control' to use allocation.", call. = FALSE)
+  }
+
   # Perform input validation if requested
   if (check) {
     check_event_data(event)
@@ -105,6 +116,12 @@ compute_correlations <- function(event, check = TRUE, return_matrix = TRUE) {
 
   M <- max(event$H1, event$H2)
   K <- max(event$Analysis)
+
+  if (type == "common_control") {
+    results <- common_control_pairs(event, M, K, allocation)
+    if (!return_matrix) return(results)
+    return(gen_corr(results, M = M, K = K))
+  }
 
   results <- data.frame(
     H1 = integer(0),
@@ -265,4 +282,65 @@ gen_corr <- function(corr_df, M = NULL, K = NULL) {
   }
 
   return(corr_matrix)
+}
+
+# Convert hypothesis-major ordering to the analysis blocks used for testing.
+analysis_order <- function(corr, K) {
+  idx <- order(rep(seq_len(K), length.out = nrow(corr)))
+  corr[idx, idx, drop = FALSE]
+}
+
+# Recover cumulative information for each experimental arm and the control.
+# Each column corresponds to one analysis.
+common_control_pairs <- function(event, M, K, allocation) {
+  if (M < 2) {
+    stop("At least two comparisons are needed to identify the shared control.", call. = FALSE)
+  }
+
+  info <- vapply(seq_len(K), function(k) {
+    at_look <- event$Analysis == k
+    diag_rows <- at_look & event$H1 == event$H2
+    control <- event$Event[at_look & event$H1 != event$H2]
+    if (length(control) != choose(M, 2) || length(unique(control)) != 1L) {
+      stop("All pairs must share the same control count at analysis ", k, ".", call. = FALSE)
+    }
+    totals <- event$Event[diag_rows][match(seq_len(M), event$H1[diag_rows])]
+    c(totals - control[1], control[1])
+  }, numeric(M + 1))
+
+  if (any(!is.finite(info)) || any(info < 0)) {
+    stop("Every arm needs finite, non-negative cumulative counts.", call. = FALSE)
+  }
+  if (K > 1 && any(info[, -1] < info[, -K])) {
+    stop("Cumulative counts for each arm must be non-decreasing.", call. = FALSE)
+  }
+  if (!is.null(allocation)) {
+    if (!is.numeric(allocation) || !is.null(dim(allocation)) || length(allocation) != M + 1 ||
+        any(!is.finite(allocation)) || any(allocation <= 0)) {
+      stop("Supply one positive finite allocation weight per arm, with control last.", call. = FALSE)
+    }
+    # Pool all arms once, then impose the planned null information ratios.
+    info <- outer(allocation / sum(allocation), colSums(info))
+  }
+  if (any(info <= 0)) {
+    stop("Every arm must have positive information at every analysis.", call. = FALSE)
+  }
+
+  # For looks k <= l, Cov(estimate_k, estimate_l) = 1 / information_l.
+  # Distinct contrasts share only the control contribution.
+  variance <- 1 / info
+  control_var <- variance[M + 1, ]
+  contrast_var <- sweep(variance[seq_len(M), , drop = FALSE], 2, control_var, "+")
+  pairs <- expand.grid(
+    Analysis2 = seq_len(K), H2 = seq_len(M),
+    Analysis1 = seq_len(K), H1 = seq_len(M), KEEP.OUT.ATTRS = FALSE
+  )
+  later <- pmax(pairs$Analysis1, pairs$Analysis2)
+  covariance <- control_var[later]
+  same <- pairs$H1 == pairs$H2
+  covariance[same] <- contrast_var[cbind(pairs$H1[same], later[same])]
+  v1 <- contrast_var[cbind(pairs$H1, pairs$Analysis1)]
+  v2 <- contrast_var[cbind(pairs$H2, pairs$Analysis2)]
+  pairs$Correlation <- covariance / sqrt(v1 * v2)
+  pairs[c("H1", "H2", "Analysis1", "Analysis2", "Correlation")]
 }

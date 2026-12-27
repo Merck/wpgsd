@@ -471,7 +471,7 @@ as_correlation_matrix <- function(matrix, n_hypotheses = 0L, n_analyses = 0L) {
 #'   Analysis = c(1, 1, 1, 2, 2, 2),
 #'   Event = c(155, 160, 85, 305, 320, 170)
 #' )
-#' corr_matrix <- generate_corr(event_data)
+#' corr_matrix <- generate_corr(event_data, type = "common_control")
 #' corr_obj <- CorrelationMatrix(
 #'   matrix = corr_matrix,
 #'   n_hypotheses = 2L,
@@ -536,6 +536,8 @@ subset_correlation_matrix <- function(x, analysis = NULL, hypotheses = NULL) {
 #'
 #' @param event_table An EventTable S7 object containing validated event count data
 #' @param check Logical indicating whether to perform input validation (default TRUE)
+#' @inheritParams generate_corr
+#' @details See [generate_corr()] for common-control inputs and assumptions.
 #'
 #' @return A CorrelationMatrix S7 object containing the correlation matrix with
 #'   proper validation and metadata, ordered by Analysis then Hypothesis
@@ -551,11 +553,13 @@ subset_correlation_matrix <- function(x, analysis = NULL, hypotheses = NULL) {
 #'   Event = c(155, 160, 85, 305, 320, 170)
 #' )
 #' event_table <- EventTable(data = event_data)
-#' corr_matrix_s7 <- generate_corr_s7(event_table)
+#' corr_matrix_s7 <- generate_corr_s7(event_table, type = "common_control")
 #' print(corr_matrix_s7)
 #'
 #' @export
-generate_corr_s7 <- function(event_table, check = TRUE) {
+generate_corr_s7 <- function(event_table, check = TRUE,
+                             type = c("overlap_population", "common_control"),
+                             allocation = NULL) {
   # Require EventTable S7 object
   if (!S7::S7_inherits(event_table, EventTable)) {
     stop("Input must be an EventTable S7 object. Use EventTable() to create one.")
@@ -566,45 +570,16 @@ generate_corr_s7 <- function(event_table, check = TRUE) {
   n_hypotheses <- event_table@n_hypotheses
   n_analyses <- event_table@n_analyses
 
-  # Generate the correlation matrix using new rigorous function
-  corr_matrix <- compute_correlations(event_data, check = check, return_matrix = TRUE)
-
-  # Reorder matrix to match generate_corr() (Analysis then Hypothesis)
-  # Current ordering: H1A1, H1A2, H2A1, H2A2 (hypothesis-major)
-  # Desired ordering: H1A1, H2A1, H1A2, H2A2 (analysis-major)
-
-  # Create new column names in analysis-major order
-  col_names_new <- character(n_hypotheses * n_analyses)
-  idx <- 1
-  for (k in seq_len(n_analyses)) {
-    for (m in seq_len(n_hypotheses)) {
-      col_names_new[idx] <- paste0("H", m, "_A", k)
-      idx <- idx + 1
-    }
-  }
-
-  # Create mapping from hypothesis-major to analysis-major ordering
-  reorder_idx <- integer(n_hypotheses * n_analyses)
-  for (k in seq_len(n_analyses)) {
-    for (m in seq_len(n_hypotheses)) {
-      # Current position in hypothesis-major ordering (H1A1, H1A2, H2A1, H2A2)
-      old_pos <- (m - 1) * n_analyses + k
-      # Desired position in analysis-major ordering (H1A1, H2A1, H1A2, H2A2)
-      new_pos <- (k - 1) * n_hypotheses + m
-      reorder_idx[new_pos] <- old_pos
-    }
-  }
-
-  # Reorder matrix
-  corr_matrix_reordered <- corr_matrix[reorder_idx, reorder_idx]
-  colnames(corr_matrix_reordered) <- col_names_new
-  rownames(corr_matrix_reordered) <- col_names_new
+  corr_matrix <- compute_correlations(
+    event_data, check = check, type = match.arg(type), allocation = allocation
+  )
+  corr_matrix_reordered <- analysis_order(corr_matrix, n_analyses)
 
   # Create and return CorrelationMatrix S7 object
   CorrelationMatrix(
     matrix = corr_matrix_reordered,
     n_hypotheses = n_hypotheses,
     n_analyses = n_analyses,
-    column_names = col_names_new
+    column_names = colnames(corr_matrix_reordered)
   )
 }

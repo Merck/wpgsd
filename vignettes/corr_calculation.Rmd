@@ -33,8 +33,15 @@ Let $Z_{ik}$ be the standardized normal test statistic for hypothesis $i \in I$,
 Let $n_{ik}$ be the number of events collected cumulatively through stage $k$ for hypothesis $i$. 
 Then $n_{i \wedge i',k \wedge k'}$ is the number of events included in both $Z_{ik}$ and $i$, $i' \in I$, $1 \le k$, $k' \le K$. 
 The key for the parametric tests is to utilize the correlation among the test statistics. 
-The correlation between $Z_{ik}$ and $Z_{i'k'}$ is
+For overlapping populations with a common treatment comparison, the correlation between $Z_{ik}$ and $Z_{i'k'}$ is
 $$Corr(Z_{ik},Z_{i'k'})=\frac{n_{i \wedge i',k \wedge k'}}{\sqrt{n_{ik}\times n_{i'k'}}}$$. 
+
+For distinct experimental arms compared to the same control, use
+`type = "common_control"`. If $I_i$, $I_j$ and $I_C$ are the three
+arm information values, the same-look correlation is
+$\sqrt{I_i I_j / ((I_i + I_C)(I_j + I_C))}$.
+The Dunnett dose-finding vignette shows how to compute this correlation
+across analyses and how to specify unequal randomization.
 
 # Examples
 
@@ -95,10 +102,10 @@ $$\text{Corr}(Z_{11},Z_{22})=\frac{n_{1 \wedge 1,2 \wedge 2}}{\sqrt{n_{11}\times
 The 80 in the numerator is the overlap number of events of population 1 in interim analysis and population 2 in final analysis;
 i.e., the events in both populations 1 and 2 at the interim analysis.
 
-# Generate the correlation matrix by `s7_generate_corr()`    
+# Generate the correlation matrix with `generate_corr_s7()`
 
-Now we know how to calculate the correlation values under different situations, and the `s7_generate_corr()` function was built based on this logic. 
-We can directly calculate the complete correlation matrix for all tests via the function.
+For this overlapping-population example, `generate_corr_s7()` uses the
+default `type = "overlap_population"` to calculate the complete matrix.
 
 First, we need an event table including the event counts for testing individual hypotheses and pairwise intersection hypotheses for the study.
 
@@ -113,7 +120,7 @@ For testing an intersection hypothesis with `H1 != H2` and a given `Analysis` va
 For our example above, if `H1=1`, `H2=2`, `Analysis=2`, `Event=160` indicates that the number of overlapping 
 cases for comparing the experimental treatment to the control in population 1 and 2 which is 160.
 
-The column names needed for input to `s7_generate_corr()` are `H1`, `H2`, `Analysis`, `Event`.
+The column names needed for input to `generate_corr_s7()` are `H1`, `H2`, `Analysis`, `Event`.
 We take the event counts from above accordingly.
 
 ```{r, message=FALSE}

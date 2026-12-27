@@ -28,7 +28,7 @@ For example, \code{"CNSR"}.}
 \value{
 A list with two components:
 \itemize{
-\item \code{event}: an event count table as input for \code{\link[=generate_bounds]{generate_bounds()}}.
+\item \code{event}: an event count table with integer hypothesis indices for \code{\link[=generate_corr]{generate_corr()}}.
 \item \code{dsets}: analysis datasets of each hypothesis.
 }
 }

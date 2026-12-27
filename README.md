@@ -28,6 +28,29 @@ you can install the development version of wpgsd from GitHub:
 remotes::install_github("Merck/wpgsd")
 ```
 
+## Comparing treatments with a common control
+
+Use `type = "common_control"` for Dunnett comparisons. The default
+`generate_corr(event)` is for overlapping populations. The same counts
+can represent either design, so choose the design explicitly.
+
+With two doses and twice as many participants assigned to control as
+to each dose, the same-look correlation is 1/3 under proportional
+information accrual. List the experimental arms first and control last.
+
+```r
+event <- data.frame(
+  H1 = c(1, 2, 1), H2 = c(1, 2, 2),
+  Analysis = 1, Event = c(300, 300, 200)
+)
+wpgsd::generate_corr(event, type = "common_control", allocation = c(1, 1, 2))
+```
+
+For information that accrues in different proportions across analyses,
+omit `allocation` and use cumulative null information in the event table.
+The diagonal entries are comparison totals and the off-diagonal entries
+are the common control's information.
+
 ## Current limitations
 
 There are some limitations that are currently being addressed.

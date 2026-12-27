@@ -4,7 +4,13 @@
 \alias{compute_correlations}
 \title{Compute correlations from event data}
 \usage{
-compute_correlations(event, check = TRUE, return_matrix = TRUE)
+compute_correlations(
+  event,
+  check = TRUE,
+  return_matrix = TRUE,
+  type = c("overlap_population", "common_control"),
+  allocation = NULL
+)
 }
 \arguments{
 \item{event}{A data frame with columns H1, H2, Analysis, and Event containing
@@ -14,20 +20,32 @@ event count data for correlation computation}
 
 \item{return_matrix}{Logical indicating whether to return as matrix (TRUE) or
 data frame (FALSE). Default: TRUE}
+
+\item{type}{Use \code{"overlap_population"} (default) for overlapping or nested
+populations. Specify \code{"common_control"} for distinct experimental arms
+each compared with the same control.}
+
+\item{allocation}{Optional fixed positive randomization weights for
+\code{type = "common_control"}, one per experimental arm in hypothesis order
+followed by the control. For example, \code{c(1, 1, 2)} allocates twice as
+many participants to control as to either experimental arm.}
 }
 \value{
-If return_matrix=TRUE, returns a symmetric correlation matrix.
+If return_matrix=TRUE, returns a symmetric correlation matrix
+ordered by hypothesis then analysis. Use \code{\link[=generate_corr]{generate_corr()}} for the
+analysis-first ordering expected by \code{\link[=generate_bounds]{generate_bounds()}}.
 If return_matrix=FALSE, returns a data frame with columns H1, H2, Analysis1,
 Analysis2, Correlation.
 }
 \description{
-Computes correlations between test statistics using the mathematically correct
-formulation that ensures positive definiteness and proper asymptotic properties.
+Computes correlations for overlapping populations or for comparisons
+against a common control. See \code{\link[=generate_corr]{generate_corr()}} for the assumptions and
+event-table layout for each design.
 }
 \examples{
 library(tibble)
 
-# Sample event data
+# Sample event data for overlapping populations
 event_data <- tribble(
   ~H1, ~H2, ~Analysis, ~Event,
   1, 1, 1, 80,
