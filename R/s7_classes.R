@@ -88,7 +88,8 @@ EventTable <- S7::new_class(
       stop("EventTable requires columns: ", paste(missing_cols, collapse = ", "))
     }
 
-    # Calculate derived properties
+    # Reject non-numeric indices before coercing the dimensions to integers.
+    validate_event_table_data(data)
     n_hypotheses <- max(c(data$H1, data$H2), na.rm = TRUE)
     n_analyses <- max(data$Analysis, na.rm = TRUE)
 
