@@ -70,7 +70,9 @@ fictional trial using the 14 hypotheses and 18 arrows from
 The example uses `gMCPLite` with new alpha allocations and transfer
 probabilities, simulates a cohort with `simtrial` and compares blockwise
 WPGSD with weighted Bonferroni. Progression-free survival is tested once
-at interim and overall survival at interim and final. All data are simulated.
+at interim and overall survival at interim and final. The OS sample size
+section uses `gsDesign2` to compare power for each population with the
+probability of success in all three. All data are simulated.
 
 ## Choosing inputs
 

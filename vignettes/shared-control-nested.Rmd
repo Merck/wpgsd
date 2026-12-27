@@ -32,6 +32,9 @@ The sequence stops at H8. We selected this simulated cohort to show
 that specific difference between methods. [Compare the decisions](#where-does-the-sequence-stop)
 or start with the testing graph.
 
+For prospective planning, [size the trial for OS](#how-many-participants-for-os)
+and compare asymptotic power with a small simulation using both regimens.
+
 ## Which claims have priority?
 
 The [primary KEYNOTE-048 report](https://pubmed.ncbi.nlm.nih.gov/31679945/)
@@ -665,5 +668,437 @@ This deliberately selected example illustrates how a small change in
 the boundary can affect a claim. Estimating the power gain requires
 repeated simulations under plausible alternatives, alongside checks
 of familywise error under global and partial nulls.
+
+## How many participants for OS?
+
+**Plan for 4,080 participants** if the objective is to have a good
+chance of crossing all three OS superiority boundaries. With 80 new
+participants per month, that is 51 months of enrollment and 12 more
+months of follow-up. For 90% power on **each** test considered
+separately, 3,840 participants suffice on the monthly grid below.
+
+This prospective example keeps the graph, population proportions and
+1:1:2 allocation. It replaces the illustrative 1,200-person cohort,
+its hazard ratios and the 360/600-death schedule. Both experimental
+arms now have the same effects. One shared control serves both arms.
+In the larger design, A and B each enroll 1,020 participants and
+control enrolls 2,040.
+
+### Which OS effects can coexist?
+
+The lower biomarker cutoff defines **Positive**, including High.
+The remaining 40% are **Low**. Assume an immediate OS benefit in
+High and Middle and no early harm in Low. The overall population
+therefore benefits before month 6. Time since randomization determines
+the change in hazards.
+
+<details>
+<summary>Calibrate the Middle and Low hazard ratios with gsDesign2</summary>
+
+```{r power-inputs, message=FALSE}
+library(gsDesign2)
+per_month <- 80
+follow_up <- 12
+fraction <- c(High = .25, Middle = .35, Low = .40)
+groups <- list(H7 = "High", H8 = c("High", "Middle"), H10 = names(fraction))
+os_rate <- log(2) / 14
+pfs_rate <- 2.25 * os_rate
+loss <- .002
+pair_ratio <- 1/2
+local_alpha <- .008
+spend <- list(sf = gsDesign::sfPower, param = 3, total_spend = local_alpha,
+              timing = c(.6, 1))
+enrollment <- function(g, months, rate) {
+  define_enroll_rate(stratum = g, duration = months, rate = rate * fraction[g])
+}
+os_model <- function(middle, low) {
+  define_fail_rate(stratum = rep(names(fraction), each = 2),
+                   duration = rep(c(6, 150), 3), fail_rate = os_rate,
+                   dropout_rate = loss, hr = c(.70, .70, middle, middle, 1, low))
+}
+calibrate_os <- function(months, end) {
+  er <- enrollment(groups$H10, months, per_month * .75)
+  target <- function(middle) {
+    fr <- os_model(middle, 1)
+    ahr(er[er$stratum != "Low", ], fr[fr$stratum != "Low", ],
+        total_duration = end, ratio = pair_ratio)$ahr - .75
+  }
+  middle <- uniroot(target, c(.75, 1), tol = 1e-7)$root
+  late <- function(low) {
+    x <- pw_info(er, os_model(middle, low), total_duration = end, ratio = pair_ratio)
+    with(subset(x, t == 6), exp(weighted.mean(log(hr), event))) - .80
+  }
+  low <- uniroot(late, c(.8, 1), tol = 1e-7)$root
+  os_model(middle, low)
+}
+```
+
+</details>
+
+For each candidate accrual duration, we solve for the Middle HR that
+gives Positive a final average hazard ratio (AHR) of 0.75. We then
+solve for the Low HR after six months that gives All an AHR of 0.80
+**during that later period**. As in [gsDesign2](https://merck.github.io/gsDesign2/reference/ahr.html),
+we average log HRs using expected event counts in the two arms of
+the comparison. These averages across strata need not equal the
+instantaneous hazard ratio of a pooled survival curve.
+
+<details>
+<summary>Size each OS test, then compute marginal and joint power</summary>
+
+```{r power-design}
+ahr_test <- function(er, fr, times, size = FALSE) {
+  args <- list(
+    enroll_rate = er, fail_rate = fr, ratio = pair_ratio,
+    analysis_time = times, info_scale = "h1_info", upar = spend, test_lower = FALSE,
+    lower = gs_b, lpar = rep(-Inf, 2)
+  )
+  if (size) {
+    do.call(gs_design_ahr, c(args, list(alpha = local_alpha, beta = .10)))
+  } else {
+    do.call(gs_power_ahr, c(args, list(event = NULL)))
+  }
+}
+plan <- function(months) {
+  end <- months + follow_up
+  fr <- calibrate_os(months, end)
+  all_enroll <- enrollment(groups$H10, months, per_month)
+  deaths <- ahr(all_enroll, fr, total_duration = end, ratio = 1)$event
+  ia <- expected_time(all_enroll, fr, ratio = 1, target_event = .6 * deaths,
+                      interval = c(.01, end))$time
+  times <- c(ia, end)
+  by_group <- function(g, size) {
+    ahr_test(enrollment(g, months, per_month * .75),
+             fr[fr$stratum %in% g, ], times, size)
+  }
+  designs <- lapply(groups, by_group, size = TRUE)
+  powers <- lapply(groups, by_group, size = FALSE)
+  list(months = months, n = months * per_month, times = times, fr = fr,
+       events = round(deaths * c(.6, 1)), designs = designs, powers = powers)
+}
+upper_prob <- function(x) tail(x$bound$probability[x$bound$bound == "upper"], 1)
+requirements <- function(x) {
+  pair_n <- vapply(x$designs, function(d) tail(d$analysis$n, 1), numeric(1))
+  prop <- vapply(groups, function(g) sum(fraction[g]), numeric(1))
+  4 * ceiling(pair_n / (.75 * prop * 4))
+}
+```
+
+```{r joint-power}
+os_power <- function(plan) vapply(plan$powers, upper_prob, numeric(1))
+# P(no rejection in a subset of the three tests) from the nested
+# information model. Rows run from High to All within each look.
+joint_power <- function(plan) {
+  get_values <- function(fun) as.vector(t(vapply(plan$powers, fun, numeric(2))))
+  information <- get_values(function(d) d$analysis$info)
+  effect <- get_values(function(d) d$analysis$theta)
+  critical <- get_values(function(d) d$bound$z[d$bound$bound == "upper"])
+  population_index <- rep(1:3, 2)
+  look_index <- rep(0:1, each = 3)
+  shared <- outer(population_index, population_index, pmin) +
+    3 * outer(look_index, look_index, pmin)
+  sigma <- matrix(information[shared], 6, 6) / sqrt(outer(information, information))
+  stopifnot(min(eigen(sigma, symmetric = TRUE, only.values = TRUE)$values) > 0)
+  miss <- function(j) {
+    keep <- population_index %in% j
+    z <- critical - effect * sqrt(information)
+    as.numeric(mvtnorm::pmvnorm(
+      upper = z[keep], corr = sigma[keep, keep],
+      algorithm = mvtnorm::GenzBretz(maxpts = 100000, abseps = 1e-6)
+    ))
+  }
+  one <- vapply(1:3, miss, numeric(1))
+  stopifnot(max(abs(1 - one - os_power(plan))) < 1e-5)
+  1 - sum(one) + sum(combn(3, 2, miss)) - miss(1:3)
+}
+candidates <- lapply(47:51, plan)
+main <- candidates[[length(candidates)]]
+details <- pw_info(enrollment(groups$H10, main$months, .75 * per_month), main$fr,
+                   total_duration = main$times[2], ratio = pair_ratio)
+by_period <- function(dat) exp(weighted.mean(log(dat$hr), dat$event))
+early <- by_period(subset(details, t == 0))
+late_hr <- by_period(subset(details, t == 6))
+set.seed(57)
+power_table <- do.call(rbind, lapply(candidates, function(x) {
+  p <- os_power(x)
+  data.frame(Months = x$months, N = x$n, H7 = p[1], H8 = p[2], H10 = p[3],
+             Joint = joint_power(x), Lower = 1 - sum(1 - p))
+}))
+```
+
+</details>
+
+```{r os-model-table, echo=FALSE}
+knitr::kable(data.frame(
+  Stratum = names(fraction), Share = sprintf("%.0f%%", 100 * fraction),
+  Early = main$fr$hr[c(1, 3, 5)], Late = main$fr$hr[c(2, 4, 6)]
+), digits = 4, col.names = c("Stratum", "Share", "HR through month 6", "HR after month 6"),
+   caption = "OS hazard ratios versus control for both A and B in the 4,080-person design")
+```
+
+For All, the early AHR is **`r sprintf("%.3f", early)`**, followed by
+`r sprintf("%.3f", late_hr)`. The cumulative AHR at the final analysis is
+`r sprintf("%.3f", main$powers$H10$analysis$ahr[2])`. The control median
+OS is 14 months and the independent dropout hazard is 0.002 per month.
+
+### How does individual power compare with joint power?
+
+Use one-sided alpha 0.008 for **each stand-alone sizing calculation**,
+cubic spending at 60% and 100%, and no futility boundary.
+[`gs_design_ahr()`](https://merck.github.io/gsDesign2/reference/gs_design_ahr.html)
+sizes each test for 90% power at common calendar cuts.
+[`gs_power_ahr()`](https://merck.github.io/gsDesign2/reference/gs_power_ahr.html)
+then evaluates the proposed accrual. We use `info_scale = "h1_info"`
+throughout, so both calculations use the same alternative information.
+We check each marginal power against a separate bivariate normal calculation.
+
+An experimental arm and control together comprise 75% of all
+participants. For example, only $0.75 \times 0.25 = 18.75\%$ of
+enrollment contributes to H7. Divide each pair's required enrollment
+by its corresponding fraction and round the total up to a block of four.
+The table holds the 51-month accrual window and analysis times fixed
+while varying the enrollment rate for each sizing calculation.
+
+```{r power-size-table, echo=FALSE}
+last_value <- function(x, column) {
+  vapply(x, function(d) tail(d$analysis[[column]], 1), numeric(1))
+}
+knitr::kable(data.frame(
+  Test = names(groups), Population = names(populations),
+  AHR = last_value(main$powers, "ahr"),
+  Events = ceiling(last_value(main$designs, "event")),
+  N = requirements(main),
+  Planned = round(last_value(main$powers, "event"))
+), digits = 3, row.names = FALSE,
+   col.names = c("Test", "Population", "AHR", "Deaths for 90%", "Total N for 90%", "Planned deaths"),
+   caption = "H7 drives sample size. Deaths count A and control in the indicated population.")
+```
+
+To compare designs at **80 participants per month**, vary the accrual
+duration. For each row, target the expected number of pooled deaths
+12 months after accrual ends. The interim targets 60% of that count.
+The pooled calculation uses a 1:1 ratio of combined experimental arms to
+control. Each treatment comparison uses 1:2. The actual information
+fractions can differ slightly by population.
+
+```{r power-grid, echo=FALSE}
+as_percent <- function(p) sprintf("%.1f%%", 100 * p)
+tab <- power_table
+tab[3:7] <- lapply(tab[3:7], as_percent)
+knitr::kable(tab, row.names = FALSE, align = rep("r", 7),
+   col.names = c("Accrual (months)", "Total N", "H7", "H8", "H10", "All three", "Lower bound"),
+   caption = "Asymptotic probability of crossing the specified OS boundaries by final analysis")
+```
+
+**All three** uses a six-dimensional normal approximation, with two
+looks per population. We approximate shared information by the
+information in the smaller population at the earlier look. We compute
+the probability of at least one crossing for each test using
+inclusion-exclusion over the three failure events.
+
+The **lower bound** subtracts the sum of the three marginal miss
+probabilities from one. It requires no correlation assumption across
+tests, given the marginal power model. At 4,000 participants the joint
+estimate exceeds 90%. At 4,080 even the lower bound exceeds 90%.
+
+These probabilities concern three stand-alone tests. In the graph,
+H7 starts at 0.008, H8 begins at zero and H10 also needs H9 to establish
+noninferiority. Giving all three 0.008 simultaneously in the graph would
+change the procedure. We evaluate that sequence separately below.
+
+### What happens to PFS at the interim?
+
+In the 4,080-person design the **one PFS analysis** occurs with
+`r main$events[1]` pooled deaths at about month
+`r sprintf("%.1f", main$times[1])`. Only OS is updated at
+`r main$events[2]` deaths, expected at month `r main$times[2]`.
+
+For both regimens in every stratum, the PFS HR is **0.80 for four
+months and 0.60 thereafter**. The control PFS hazard remains 2.25
+times the control death hazard. We evaluate each PFS test at the
+level it would have along its path without additional transfers
+from other paths. H2, H3 and H5 must first receive alpha from an
+earlier node.
+
+<details>
+<summary>Calculate single-look PFS power and simulate the shared cohort</summary>
+
+```{r pfs-power}
+pfs_model <- define_fail_rate(
+  duration = c(4, 150), fail_rate = pfs_rate, dropout_rate = loss, hr = c(.80, .60)
+)
+pfs_power <- function(g, level) {
+  gs_power_ahr(
+    enroll_rate = define_enroll_rate(main$months, .75 * per_month * sum(fraction[g])),
+    fail_rate = pfs_model, event = NULL, analysis_time = main$times[1],
+    ratio = pair_ratio, upper = gs_b, upar = qnorm(1 - level),
+    test_lower = FALSE, info_scale = "h1_info"
+  )
+}
+pfs_levels <- c(.002, .002, .002, .002, .002, .001)
+pfs_plan <- Map(pfs_power, rep(groups, 2), pfs_levels)
+```
+
+```{r simulate-power}
+draw_trial <- function(design) {
+  # Preserve the same death times, treatment and dropout for both endpoints.
+  fr <- design$fr
+  cells <- data.frame(stratum = fr$stratum, period = rep(1:2, 3),
+                      duration = fr$duration, rate = fr$fail_rate)
+  fail <- rbind(transform(cells, treatment = "A", rate = rate * fr$hr),
+                transform(cells, treatment = "B", rate = rate * fr$hr),
+                transform(cells, treatment = "control"))
+  os <- simtrial::sim_pw_surv(
+    n = design$n, block = c("A", "B", "control", "control"),
+    stratum = data.frame(stratum = names(fraction), p = fraction),
+    enroll_rate = data.frame(duration = design$months, rate = per_month),
+    fail_rate = fail, dropout_rate = transform(fail, rate = loss)
+  )
+  pfs <- os
+  for (s in names(fraction)) {
+    for (active in c(FALSE, TRUE)) {
+      take <- os$stratum == s & (os$treatment != "control") == active
+      hr <- if (active) fr$hr[fr$stratum == s] else c(1, 1)
+      pfs_hr <- if (active) c(.8, .6, .6) else rep(1, 3)
+      prog <- pfs_rate * pfs_hr - os_rate * hr[c(1, 1, 2)]
+      stopifnot(all(prog >= 0))
+      t <- simtrial::rpwexp(sum(take), data.frame(duration = c(4, 2, 150), rate = prog))
+      pfs$fail_time[take] <- pmin(t, os$fail_time[take])
+    }
+  }
+  stopifnot(all(pfs$fail_time <= os$fail_time))
+  pfs$cte <- pfs$enroll_time + pmin(pfs$fail_time, pfs$dropout_time)
+  pfs$fail <- as.integer(pfs$fail_time <= pfs$dropout_time)
+  cuts <- vapply(design$events, function(e) simtrial::get_cut_date_by_event(os, e), numeric(1))
+  stopifnot(all(is.finite(cuts)), cuts[1] < cuts[2])
+  p <- measure(simtrial::cut_data_by_date(pfs, cuts[1]), pfs_id)
+  ia <- measure(simtrial::cut_data_by_date(os, cuts[1]), os_id)
+  fa <- measure(simtrial::cut_data_by_date(os, cuts[2]), os_id)
+  x <- rbind(c(p, ia), c(rep(1, 6), fa))
+  colnames(x) <- ids
+  x
+}
+
+set.seed(48057)
+nsim <- 100L
+sim <- replicate(nsim, draw_trial(main))
+```
+
+</details>
+
+```{r pfs-power-table, echo=FALSE}
+knitr::kable(data.frame(
+  ID = ids[pfs_id], Arm = hyp$arm[pfs_id], Population = hyp$population[pfs_id],
+  Level = pfs_levels, Events = round(last_value(pfs_plan, "event")),
+  Power = as_percent(vapply(pfs_plan, upper_prob, numeric(1)))
+), row.names = FALSE, col.names = c("ID", "Arm", "Population", "Level", "PFS events", "Power"),
+   caption = "Stand-alone PFS power at the OS interim. Events are expected counts within each comparison.")
+```
+
+The High population has about 84% PFS power. Even strong effects
+in Positive and All can fail to yield claims when the test in High
+does not pass. H6 has its own starting allocation.
+
+### What does the simulation add?
+
+We simulate **100 new trials** with `simtrial`, using each trial's
+pooled death dates for its two cuts. Within each arm and stratum we
+generate death and latent progression times independently. In each
+time interval, the progression hazard equals the target PFS hazard
+minus the death hazard. Taking the earlier event gives the intended
+PFS hazard and preserves each participant's OS time. Both endpoints
+share dropout and enrollment.
+
+First compare the analytical calculations with the same stand-alone
+tests on the simulated participants. Then apply the 14-node graph
+using the two sets of boundaries above. This includes both regimens,
+the NI tests at margin 1.20 and any PFS transfers. The graph retains
+the original planning approximation for correlations and its fixed
+60% interim fraction. The stand-alone tests use population-specific
+information at the planned cuts.
+
+<details>
+<summary>Evaluate the 16,383 intersections for each simulated trial</summary>
+
+```{r simulation-closure}
+# Compute crossings for the same 16,383 intersections in all trials.
+graph_rejections <- function(bounds, sim) {
+  first <- as.matrix(bounds[bounds$Analysis == 1, ids])
+  last <- as.matrix(bounds[bounds$Analysis == 2, ids])
+  stopifnot(identical(bounds$Hypotheses[bounds$Analysis == 1],
+                      bounds$Hypotheses[bounds$Analysis == 2]))
+  inside <- !is.na(first)
+  first[!inside] <- last[!inside] <- 0
+  crossed <- function(x, p) rowSums(x > 0 & sweep(x, 2, p, ">=")) > 0
+  apply(sim, 3, function(p) {
+    ia <- crossed(first, p[1, ])
+    fa <- ia | crossed(last, p[2, ])
+    c(colSums(inside[!ia, pfs_id, drop = FALSE]) == 0,
+      colSums(inside[!fa, os_id, drop = FALSE]) == 0)
+  })
+}
+bonf_hits <- graph_rejections(bonferroni, sim)
+wp_hits <- graph_rejections(parametric, sim)
+marginal_hits <- vapply(names(groups), function(h) {
+  d <- main$powers[[h]]$bound
+  lim <- pnorm(d$z[d$bound == "upper"], lower.tail = FALSE)
+  colSums(sim[, h, ] <= lim) > 0
+}, logical(nsim))
+all_three <- function(x) colMeans(x[c("H7", "H8", "H10"), ]) == 1
+```
+
+</details>
+
+```{r power-checks, include=FALSE}
+stopifnot(
+  abs(main$powers$H8$analysis$ahr[2] - .75) < 1e-6,
+  abs(late_hr - .8) < 1e-6, early < 1, main$fr$hr[5] == 1,
+  all(abs(vapply(main$designs, upper_prob, numeric(1)) - .9) < .0001),
+  all(abs(vapply(main$powers, function(x) tail(x$bound$probability0, 1),
+                 numeric(1)) - local_alpha) < 1e-5),
+  all(os_power(main) >= .9), all(requirements(main) <= main$n),
+  all(power_table$Joint >= power_table$Lower - 1e-5),
+  tail(power_table$Lower, 1) >= .9,
+  all(pfs_plan[[1]]$analysis$time == main$times[1]),
+  all(is.finite(sim)), all(sim >= 0 & sim <= 1), all(sim[2, pfs_id, ] == 1)
+)
+# Match the fast simulation calculation to the public closed test.
+check_hits <- function(bounds, hits, i) {
+  x <- data.frame(Analysis = 1:2, sim[, , i])
+  expected <- decide(bounds, x)
+  stopifnot(all(hits[, i] == (unlist(expected[2, ids]) == "Success")))
+}
+check_hits(parametric, wp_hits, 1)
+check_hits(bonferroni, bonf_hits, 1)
+```
+
+```{r simulation-table, echo=FALSE}
+os_rates <- function(x) c(rowMeans(x[names(groups), ]), mean(all_three(x)))
+results <- rbind(
+  c(os_power(main), tail(power_table$Joint, 1)),
+  os_rates(t(marginal_hits)), os_rates(bonf_hits), os_rates(wp_hits)
+)
+knitr::kable(data.frame(
+  Method = c("Stand-alone, asymptotic", "Stand-alone, simulated",
+             "Graph, weighted Bonferroni", "Graph, blockwise WPGSD"),
+  H7 = as_percent(results[, 1]), H8 = as_percent(results[, 2]),
+  H10 = as_percent(results[, 3]), Joint = as_percent(results[, 4])
+), col.names = c("Method", "H7", "H8", "H10", "All three"),
+   caption = "OS power for regimen A. Both graphical procedures use the same simulated trials.")
+```
+
+```{r simulation-graph, echo=FALSE}
+knitr::kable(data.frame(
+  ID = ids, Arm = hyp$arm, Endpoint = hyp$endpoint, Population = hyp$population,
+  Claim = hyp$claim, Bonferroni = as_percent(rowMeans(bonf_hits)),
+  WPGSD = as_percent(rowMeans(wp_hits))
+), row.names = FALSE, caption = "Simulated rejection rates with all gates and transfers applied")
+```
+
+Recycling can increase power, while a failed earlier test can prevent
+a claim. At 90% power, 100 trials give a Monte Carlo standard error
+of about **3 percentage points**. This is a check of the procedure.
+A precise comparison of the methods or validation under global and
+partial null configurations requires a larger simulation.
 
 ## References

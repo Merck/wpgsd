@@ -5,7 +5,9 @@
   probabilities. It compares blockwise WPGSD with weighted Bonferroni
   on simulated data, with one PFS analysis and two OS analyses.
   A color-coded comparison shows why only WPGSD rejects H7 and how
-  the sequence stops at H8.
+  the sequence stops at H8. A planning example uses `gsDesign2` to size
+  the trial for OS and compares marginal and joint power with a small
+  `simtrial` simulation of all 14 tests.
 - `closed_test()` retains crossings of each local test across analyses.
   It rejects incomplete observations and excludes zero-spend tests.
 - `adjusted_seq_p()` returns local and adjusted sequential p-values and
