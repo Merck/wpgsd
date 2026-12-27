@@ -25,10 +25,12 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", error = FALSE, fig.align 
 > analysis schedule and data are illustrative. No patient data or efficacy
 > results from KEYNOTE-048 enter the example.
 
-Can a smaller p-value fail to support a claim when a larger one succeeds?
-We follow two experimental regimens, A and B, through a single analysis
-of progression-free survival (PFS) and two analyses of overall survival
-(OS). The answer depends on which hypotheses can receive alpha.
+How much can accounting for correlation change a decision? Follow
+regimen A down the **second column, H7 through H10**. At the final
+overall survival (OS) analysis, only blockwise WPGSD rejects H7.
+The sequence stops at H8. We selected this simulated cohort to show
+that specific difference between methods. [Compare the decisions](#where-does-the-sequence-stop)
+or start with the testing graph.
 
 ## Which claims have priority?
 
@@ -38,8 +40,8 @@ neck squamous cell carcinoma [@burtness2019keynote048]. We follow the
 multiplicity strategy on pages 7 and 9 of its supplementary appendix
 and use the hypothesis numbers from the accompanying protocol.
 
-Read the four columns from top to bottom. PFS is on the outside and
-OS is in the middle. Each node compares the indicated regimen with
+Read the four columns from top to bottom. Progression-free survival
+(PFS) is on the outside and OS is in the middle. Each node compares the indicated regimen with
 control. **NI** denotes OS noninferiority in All, using a hazard ratio
 margin of 1.20 as in the protocol. The other 12 nodes test superiority.
 Green nodes share the initial one-sided alpha of 0.025. Each arrow
@@ -106,11 +108,12 @@ graph <- gMCPLite::hGraph(
 graph
 ```
 
-For example, H13 starts with 0.006 for OS noninferiority of B in All.
-If H13 succeeds, its entire weight passes to H14, the
-corresponding superiority test. H14 sends 85% to H7 (A, OS, High) and
-15% to H4 (B, PFS, High). An arrow back to PFS can support a PFS
-decision only at interim.
+For regimen A, H7 tests OS superiority in High. A rejection passes
+its weight to H8 in Positive. H8 must then succeed before either
+full-population claim can succeed, first H9 for noninferiority and
+then H10 for superiority. The graph also allows transfers between
+endpoints. For example, H14 can pass 15% to H4, but a transfer at
+the final OS analysis cannot reopen PFS testing.
 
 <details>
 <summary>Inspect all starting levels and transfers</summary>
@@ -321,30 +324,35 @@ parametric <- calibrate(TRUE)
 
 </details>
 
-### What changes after H13 succeeds?
+### How does correlation change the H7 boundary?
 
-Look at the intersection containing every node except H13. With H13
-removed, H14 receives its 0.006 allocation. The three active OS
-superiority tests are H7, H11 and H14. The two methods use the same
-graph, but WPGSD allows slightly larger nominal p-values because these
-tests are correlated.
+Consider the intersection of H1, H6, H7, H12 and H13. The only active
+OS superiority tests in it are H7 (A in High) and H12 (B in Positive).
+Their planned correlation is $\sqrt{0.25/0.60}/3$, about 0.215.
+Each method assigns 0.008 to H7 and 0.006 to H12 before adjusting for
+the two looks. Accounting for the overlap in their rejection regions
+allows slightly larger nominal cutoffs for the same joint level.
 
 ```{r cutoffs, echo=FALSE}
-without13 <- paste(ids[-13], collapse = ", ")
+example_set <- "H1, H6, H7, H12, H13"
 cutoffs <- function(b, method) {
-  x <- b[b$Hypotheses == without13, ]
-  data.frame(Look = c("Interim", "Final"), Method = method, x[c("H7", "H11", "H14")])
+  x <- b[b$Hypotheses == example_set, ]
+  data.frame(Look = c("Interim", "Final"), Method = method, x[c("H7", "H12")])
 }
 limits <- rbind(cutoffs(bonferroni, "Bonferroni"), cutoffs(parametric, "Blockwise WPGSD"))
-knitr::kable(limits[c(1, 3, 2, 4), ], row.names = FALSE, digits = 6,
-             caption = "One-sided nominal cutoffs for the intersection excluding only H13")
+knitr::kable(limits[c(1, 3, 2, 4), ], row.names = FALSE, digits = 5,
+             caption = "Nominal one-sided cutoffs in the H1, H6, H7, H12, H13 intersection")
 ```
 
-These cutoffs describe one intersection. Other intersections can be
-more restrictive. The seed fixes the random component of multivariate
-normal integration. Small numerical differences can occur across platforms.
+This is one of the 8,192 intersections required for H7. Below we
+check them all. We set a seed for multivariate normal integration.
+The last digits can vary slightly across platforms.
 
 ## How are the data generated?
+
+We chose simulation seed **60528** to put the final H7 p-value between
+the two methods’ cutoffs while keeping H8 above its boundary. All
+p-values come from the same participants, with no manual changes.
 
 The fictional cohort has 1,200 participants. Enrollment proceeds
 at 80 participants per month on average. The control median time to
@@ -379,7 +387,7 @@ rates <- data.frame(
   period = 1, duration = 100,
   rate = log(2) / 14 * unlist(hr[arms], use.names = FALSE)
 )
-set.seed(57048)
+set.seed(60528)
 cohort <- simtrial::sim_pw_surv(
   n = 1200, block = rep(arms, allocation),
   stratum = data.frame(stratum = strata, p = prevalence),
@@ -475,7 +483,7 @@ names(obs) <- c("Analysis", ids)
 </details>
 
 ```{r nominal-table, echo=FALSE}
-show_p <- function(x) format.pval(x, digits = 3, eps = 1e-6)
+show_p <- function(x) format.pval(x, digits = 5, eps = 1e-6)
 p_table <- data.frame(hyp, Interim = show_p(interim),
                       Final = c(rep("—", 6), show_p(final)))
 knitr::kable(p_table, row.names = FALSE,
@@ -515,51 +523,125 @@ knitr::kable(data.frame(
    caption = "Cumulative rejections in the simulated trial")
 ```
 
-### Why does H14 succeed when H12 has a smaller p-value?
+### Where does the sequence stop?
 
-Both methods reject H13 at interim and H14 at final. Regimen B therefore
-passes OS noninferiority and then superiority in All. At final, the
-nominal p-value for B in Positive (H12) is
-`r sprintf("%.5f", obs$H12[2])`, smaller than
-`r sprintf("%.5f", obs$H14[2])` for B in All (H14).
+Neither method rejects a hypothesis at interim. At final, **only
+blockwise WPGSD rejects H7**. The green arrow shows H7 passing its
+weight to H8 on regimen A's OS path. Amber means the claim was reached but missed
+its boundary. Gray means an earlier claim blocked it.
 
-The H11 and H12 intersection explains why H12 fails. Only the High
-population (H11) can reject this intersection, and it misses both
-boundaries. H14 has a different path through H13. Likewise, a small
-interim p-value for H9 cannot bypass H7 and H8.
+```{r path, echo=FALSE, fig.width=7.65, fig.height=2.60, out.width="100%", fig.alt="Weighted Bonferroni misses H7 and blocks H8 to H10. Blockwise WPGSD rejects H7, misses H8 and blocks H9 and H10."}
+show_path <- function() {
+  previous <- par(mar = rep(0, 4), family = "sans", xaxs = "i", yaxs = "i")
+  on.exit(par(previous))
+  plot.new()
+  plot.window(xlim = c(-1.70, 4.14), ylim = c(0, 2.60))
+  x <- 0:3 * 1.16
+  ink <- "#173949"
+  text(x, 2.36, ids[7:10], font = 2, col = ink)
+  text(x, 2.02, c("High", "Positive", "All (NI)", "All (sup.)"), cex = .90, col = ink)
+  draw <- function(y, method, decisions) {
+    passed <- unlist(decisions[2, ids[7:10]], use.names = FALSE) == "Success"
+    status <- ifelse(passed, "Rejected", ifelse(c(TRUE, passed[1:3]), "Missed", "Blocked"))
+    fills <- c(Rejected = "#89DFCA", Missed = "#FFE0A3", Blocked = "#E6EEF3")
+    text(-.63, y, method, adj = c(1, .5), col = ink, font = 2, cex = .88)
+    rect(x - .465, y - .30, x + .465, y + .30, border = NA, col = fills[status])
+    text(x, y, status, font = 2, col = ink, cex = .90)
+    for (i in which(passed[1:3])) {
+      arrows(x[i] + .48, y, x[i + 1] - .48, y, length = .065, lwd = 2, col = "#096B61")
+    }
+  }
+  draw(1.32, "Weighted\nBonferroni", bonf)
+  draw(.51, "Blockwise\nWPGSD", wp)
+}
+show_path()
+```
+
+For a direct check, consider the intersection of **H8, H9 and H10**.
+Only H8 has positive weight in this intersection. Its interim p-value
+of `r sprintf("%.5f", obs$H8[1])` and final p-value of
+`r sprintf("%.5f", obs$H8[2])` both exceed their cutoffs. H8 therefore
+cannot pass alpha to H9, which in turn blocks H10.
 
 ```{r blocking-test, echo=FALSE}
-gate <- subset(parametric, Hypotheses == "H11, H12")
+gate <- subset(parametric, Hypotheses == "H8, H9, H10")
 knitr::kable(data.frame(
-  Look = c("Interim", "Final"), H11_p = obs$H11,
-  H11_limit = gate$H11, H12_p = obs$H12, H12_limit = gate$H12
-), digits = 5, caption = "OS in High and Positive for B. A zero cutoff means no test.")
+  Look = c("Interim", "Final"), p = obs$H8, gate[c("H8", "H9", "H10")]
+), digits = 5, row.names = FALSE,
+   col.names = c("Look", "H8 p-value", "H8 cutoff", "H9 cutoff", "H10 cutoff"),
+   caption = "The H8, H9, H10 intersection under either method. A zero cutoff means no test.")
 ```
 
-### A sensitivity check near the final OS boundary
+### Why do the decisions differ for H7?
 
-Change only the final H14 p-value to **0.00550**, holding the other
-inputs fixed. This hypothetical input tests the decision rule separately
-from the simulated dataset.
+For the observed history, some intersections containing H7 can
+cross at interim or through another hypothesis at final.
+Take the smallest H7 cutoff among the remaining intersections.
+This gives the largest final H7 p-value that would satisfy closure,
+holding all other observations fixed.
 
-```{r sensitivity}
-what_if <- obs
-what_if$H14[2] <- .00550
-alternative <- function(b) decide(b, what_if)$H14[2]
-changed <- c(alternative(bonferroni), alternative(parametric))
-knitr::kable(data.frame(
-  Method = c("Weighted Bonferroni", "Blockwise WPGSD"), H14 = changed
-), caption = "Final OS decision for H14 at a hypothetical p-value of 0.00550")
+<details>
+<summary>Compute the final H7 cutoff across all required intersections</summary>
+
+```{r h7-cutoff}
+h7_test <- function(bounds) {
+  # Which H7 intersections still need H7's final result?
+  first <- as.matrix(bounds[bounds$Analysis == 1, ids])
+  last <- as.matrix(bounds[bounds$Analysis == 2, ids])
+  crossing <- function(x, p) {
+    rowSums(x > 0 & sweep(x, 2, p, ">="), na.rm = TRUE) > 0
+  }
+  interim_hit <- crossing(first, as.numeric(obs[1, ids]))
+  other <- ids[ids != "H7"]
+  final_hit <- crossing(last[, other], as.numeric(obs[2, other]))
+  need <- !is.na(last[, "H7"]) & !interim_hit & !final_hit
+  limits <- last[need, "H7"]
+  c(required = length(limits), cutoff = min(limits),
+    missed = sum(limits < obs$H7[2]))
+}
+comparison <- rbind(h7_test(bonferroni), h7_test(parametric))
 ```
+
+</details>
+
+```{r compare-h7, echo=FALSE}
+knitr::kable(data.frame(
+  Method = c("Weighted Bonferroni", "Blockwise WPGSD"),
+  Observed = obs$H7[2], Cutoff = comparison[, "cutoff"],
+  Missed = comparison[, "missed"],
+  Decision = ifelse(c(bonf$H7[2], wp$H7[2]) == "Success", "Reject", "Do not reject")
+), digits = c(0, 5, 5, 0, 0), row.names = FALSE,
+   col.names = c("Method", "H7 p-value", "H7 cutoff", "Intersections missed", "Decision"),
+   caption = "Final OS in High for regimen A. Both methods use the same simulated data.")
+```
+
+The observed H7 p-value of **`r sprintf("%.5f", obs$H7[2])`** lies
+between the two cutoffs. Of 8,192 intersections containing H7,
+`r format(comparison[1, "required"], big.mark = ",")` still need the
+final H7 test under each method. Weighted Bonferroni misses
+`r format(comparison[1, "missed"], big.mark = ",")` of them. Blockwise
+WPGSD passes all of them. The H1, H6, H7, H12, H13 intersection shown
+earlier is one of the most restrictive for WPGSD.
+
+An intersection can succeed through a node that never earns its own
+claim. For example, in the H1, H7, H13 intersection, H13 has a final
+cutoff of `r sprintf("%.5f", subset(parametric, Hypotheses == "H1, H7, H13" & Analysis == 2)$H13)`.
+Its p-value of `r sprintf("%.5f", obs$H13[2])` crosses that cutoff,
+so this intersection places no further constraint on H7. H13 still
+fails other intersections.
 
 ```{r verify, include=FALSE}
 stopifnot(
   identical(names(initial)[initial > 0], c("H1", "H4", "H6", "H7", "H11", "H13")),
   max(abs(weights[sets == paste(ids, collapse = ", "), ] - w)) < 1e-12,
-  max(abs(weights[sets == without13, ] - (w + w[13] * (m[13, ] - diag(14)[13, ])))) < 1e-12,
-  all(gate$H12 == 0), all(obs$H11 > gate$H11), obs$H12[2] < obs$H14[2],
-  identical(claims(wp), c("None", "H13", "H13, H14")), identical(claims(wp), claims(bonf)),
-  identical(changed, c("Fail", "Success"))
+  all(m[cbind(7:9, 8:10)] == 1),
+  all(gate$H9 == 0), all(gate$H10 == 0), all(obs$H8 > gate$H8),
+  identical(claims(wp), c("None", "None", "H7")),
+  identical(claims(bonf), rep("None", 3)),
+  comparison[1, "cutoff"] < obs$H7[2], obs$H7[2] < comparison[2, "cutoff"],
+  comparison[1, "missed"] > 0, comparison[2, "missed"] == 0,
+  comparison[1, "required"] == comparison[2, "required"],
+  obs$H13[2] < subset(parametric, Hypotheses == "H1, H7, H13" & Analysis == 2)$H13
 )
 # H14 can send alpha back to H4. Even if this would complete closure
 # at final, H4 must retain its original PFS decision.
@@ -579,10 +661,9 @@ for (b in list(parametric, bonferroni)) {
 }
 ```
 
-Blockwise WPGSD still rejects H14 in this sensitivity check. Weighted
-Bonferroni falls short. This single example cannot estimate a power
-gain. For a design study, repeat the simulation under global and
-partial nulls and plausible alternatives, checking the planned
-information shares and the survival models at both pooled event cuts.
+This deliberately selected example illustrates how a small change in
+the boundary can affect a claim. Estimating the power gain requires
+repeated simulations under plausible alternatives, alongside checks
+of familywise error under global and partial nulls.
 
 ## References

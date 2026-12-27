@@ -4,6 +4,8 @@
   KEYNOTE-048 with `gMCPLite`, new starting allocations and new transfer
   probabilities. It compares blockwise WPGSD with weighted Bonferroni
   on simulated data, with one PFS analysis and two OS analyses.
+  A color-coded comparison shows why only WPGSD rejects H7 and how
+  the sequence stops at H8.
 - `closed_test()` retains crossings of each local test across analyses.
   It rejects incomplete observations and excludes zero-spend tests.
 - `adjusted_seq_p()` returns local and adjusted sequential p-values and
