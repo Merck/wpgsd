@@ -24,7 +24,7 @@ editor_options:
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  error = TRUE,
+  error = FALSE,
   fig.align = "center"
 )
 ```
@@ -79,7 +79,7 @@ closed procedure but with fewer operations. For WPGSD, consonance does not alway
     * For binary or continuous outcomes $n_{ik}$ represents sample size
     * $Z_{ik}$ is standardized normal test for treatment effect for individual hypothesis $H_i$ at analysis $k$
     * Denote $n_{i\wedge i^\prime,k\wedge k^\prime}$ as the number of observations (or events) included in both $Z_{ik}$ and $Z_{i^\prime k^\prime}$, $i \in I$, $1 \leq k \leq K$.
-- Key result
+- For overlapping populations with a common treatment comparison
 
   $$\hbox{Corr}(Z_{ik}, Z_{i^\prime k^\prime }) =  \frac{n_{i\wedge i^\prime ,k\wedge k^\prime }}{\sqrt{n_{ik}n_{i^\prime k^\prime }}}$$
 
@@ -203,7 +203,9 @@ Identical numeric values (lower triangular) and formulas (upper triangular) show
 
 ## Example 2: Common Control, Two Analyses
 
-Following illustrates the second example in which correlation comes from common control arm. This is also example 2 in @anderson2022unified.
+This example uses the three experimental arms and shared control from
+Example 2 of @anderson2022unified. We treat the event counts as
+cumulative arm information under the common null.
 
 ```{r, out.width="80%", echo = FALSE}
 cbPalette <- c(
@@ -244,17 +246,25 @@ hplot
 Table: Number of events at each analysis for each treatment arm in Example 2.
 IA: interim analysis. FA: final analysis.
 
-| $i,k$ | 1,1 | 2,1 | 3,1 | 1,2 | 2,2 | 3,2 |
-|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1,1 | 1 | $\frac{85}{\sqrt{155\cdot 160}}$ | $\frac{85}{\sqrt{155 \cdot 165}}$ | $\frac{155}{\sqrt{155\cdot 305}}$ | $\frac{85}{\sqrt{155\cdot 320}}$ | $\frac{85}{\sqrt{155 \cdot 335}}$ |
-| 2,1 | 0.54 | 1 | $\frac{85}{\sqrt{160 \cdot 165}}$ | $\frac{85}{\sqrt{160 \cdot 305}}$ | $\frac{160}{\sqrt{160\cdot 320}}$ | $\frac{85}{\sqrt{160 \cdot 335}}$ |
-| 3,1 | 0.53 | 0.52 | 1 | $\frac{85}{\sqrt{165 \cdot 305}}$ | $\frac{85}{\sqrt{165\cdot 320}}$ | $\frac{165}{\sqrt{165 \cdot 335}}$ |
-| 1,2 | 0.71 | 0.38 | 0.38 | 1 | $\frac{170}{\sqrt{305\cdot 320}}$ | $\frac{170}{\sqrt{305 \cdot 335}}$ |
-| 2,2 | 0.38 | 0.71 | 0.37 | 0.54 | 1 | $\frac{170}{\sqrt{320 \cdot 335}}$ |
-| 3,2 | 0.37 | 0.37 | 0.70 | 0.53 | 0.52 | 1 |
+Let $I_{ik}$ and $I_{Ck}$ denote information for experimental arm $i$
+and control. The variance of the difference of independent arm estimates
+is $V_{ik}=1/I_{ik}+1/I_{Ck}$. With independent score increments,
+the correlation of different comparisons at looks $k \le l$ is
+$1/(I_{Cl}\sqrt{V_{ik} V_{jl}})$. The correlation within comparison
+$i$ is $\sqrt{V_{il}/V_{ik}}$.
 
-Table: Correlation Matrix for Example 2.
-Identical numeric values (lower triangular) and formulas (upper triangular) shown.
+At the interim analysis the correlation for the first two comparisons
+is $\sqrt{70 \times 75/(155 \times 160)} \approx 0.46$. The original
+shared-event approximation gives $85/\sqrt{155 \times 160} \approx 0.54$.
+These formulas agree when all arms have equal information. The
+calculation below uses the shared-control covariance, so the bounds
+can differ from the published example.
+
+For a fixed randomization ratio and proportional information accrual,
+specify `allocation` in experimental-arm order followed by control.
+For survival outcomes this assumes comparable follow-up and hazards
+under the null. Observed event counts alone do not establish the
+randomization ratio.
 
 ## Hypotheses Set
 
@@ -509,7 +519,9 @@ test_result %>%
 
 ## Implementation of Example 2 with Common Control
 
-Similarly, codes below reproduce the result of Example 2 of @anderson2022unified, which uses spending method 3c specified in the paper.
+We use spending method 3c from @anderson2022unified with the
+shared-control correlations. We retain the original event fractions
+as the prespecified spending times.
 
 ```{r}
 set.seed(1234)
@@ -547,10 +559,9 @@ event %>%
 ```
 
 ```{r}
-# Generate correlation from events
-corr <- generate_corr(event)
+# Shared-control correlation using the arm information from Example 2
+corr <- generate_corr(event, type = "common_control")
 
-# Correlation matrix in Table 4
 corr %>%
   as_tibble() %>%
   gt() %>%
@@ -586,7 +597,7 @@ bounds <- bounds %>%
   arrange(Analysis, order) %>%
   select(-order)
 
-# Table A6
+# Compare the resulting bounds
 bounds %>%
   gt() %>%
   fmt_number(columns = 3:9, decimals = 4) %>%

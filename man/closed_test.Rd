@@ -14,10 +14,17 @@ containing columns \code{Analysis}, \code{Hypotheses}, \code{H1}, \code{H2}, etc
 \code{Analysis}, \code{H1}, \code{H2}, etc.}
 }
 \value{
-An outcome matrix summarizing the testing results.
+A data frame with cumulative decisions at each analysis.
+\code{Success} means rejected and \code{Fail} means not rejected so far.
 }
 \description{
 Perform closed testing procedure
+}
+\details{
+Each local intersection remains rejected once any member crosses
+a positive boundary (including equality). Zero means no test. An elementary
+hypothesis succeeds once all its intersections have crossed by that look.
+Provide one row of finite p-values per analysis, starting at 1.
 }
 \examples{
 p_obs <- dplyr::bind_rows(

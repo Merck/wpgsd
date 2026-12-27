@@ -46,7 +46,7 @@ Supports three validation levels with increasing strictness.
 \item H1 <= H2 for all rows (correlation computation requirement)
 \item Unique combinations of H1, H2, Analysis
 \item Sequential hypothesis and analysis indices starting from 1
-\item Multiple analyses required
+\item Cumulative counts and feasible pairwise overlaps
 \item Diagonal entries exist for all off-diagonal entries
 }
 

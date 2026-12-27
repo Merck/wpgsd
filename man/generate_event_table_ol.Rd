@@ -16,19 +16,17 @@ The dataframe must contain at least these columns and can include additional ana
 }}
 
 \item{hypothesis}{A list of strings where each item represents a hypothesis regarding efficacy, formatted as follows:
-- H1: "Efficacy in Population 1"
-- H2: "Efficacy in Population 2"
-- H3: "Efficacy in Overall population"
-Each hypothesis is used for comparisons in the generated event table.}
+\itemize{
+\item H1: "Efficacy in Population 1"
+\item H2: "Efficacy in Population 2"
+\item H3: "Efficacy in Overall population"
+Each hypothesis is used for comparisons in the generated event table.
+}}
 }
 \value{
-A dataframe with the following columns:
-\itemize{
-\item \code{one_hypothesis}: The index of the first selected hypothesis from the provided list.
-\item \code{another_hypothesis}: The index of the second selected hypothesis from the provided list.
-\item \code{analysis}: The index indicating which analysis is being performed (e.g., interim or final).
-\item \code{common_events}: The calculated number of common events associated with the selected hypotheses.
-}
+A tibble with hypothesis indices \code{H1} and \code{H2}, the \code{Analysis}
+index in column order, and cumulative \code{Event} counts. Diagonal rows
+contain totals and off-diagonal rows contain shared counts.
 }
 \description{
 This function generates a table of events for specified populations based on the provided hypotheses.

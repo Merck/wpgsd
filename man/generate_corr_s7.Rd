@@ -4,12 +4,26 @@
 \alias{generate_corr_s7}
 \title{Generate S7 CorrelationMatrix from EventTable or event data}
 \usage{
-generate_corr_s7(event_table, check = TRUE)
+generate_corr_s7(
+  event_table,
+  check = TRUE,
+  type = c("overlap_population", "common_control"),
+  allocation = NULL
+)
 }
 \arguments{
 \item{event_table}{An EventTable S7 object containing validated event count data}
 
 \item{check}{Logical indicating whether to perform input validation (default TRUE)}
+
+\item{type}{Use \code{"overlap_population"} (default) for overlapping or nested
+populations. Specify \code{"common_control"} for distinct experimental arms
+each compared with the same control.}
+
+\item{allocation}{Optional fixed positive randomization weights for
+\code{type = "common_control"}, one per experimental arm in hypothesis order
+followed by the control. For example, \code{c(1, 1, 2)} allocates twice as
+many participants to control as to either experimental arm.}
 }
 \value{
 A CorrelationMatrix S7 object containing the correlation matrix with
@@ -24,6 +38,9 @@ This function requires an EventTable S7 object as input and returns a
 CorrelationMatrix with column ordering that matches generate_corr()
 (Analysis then Hypothesis: H1A1, H2A1, H1A2, H2A2, ...).
 }
+\details{
+See \code{\link[=generate_corr]{generate_corr()}} for common-control inputs and assumptions.
+}
 \examples{
 library(tibble)
 
@@ -35,7 +52,7 @@ event_data <- tibble(
   Event = c(155, 160, 85, 305, 320, 170)
 )
 event_table <- EventTable(data = event_data)
-corr_matrix_s7 <- generate_corr_s7(event_table)
+corr_matrix_s7 <- generate_corr_s7(event_table, type = "common_control")
 print(corr_matrix_s7)
 
 }

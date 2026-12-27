@@ -2,7 +2,7 @@
 % Please edit documentation in R/calc_seq_p.R
 \name{calc_seq_p}
 \alias{calc_seq_p}
-\title{Calculate sequential p-values for interaction/elementary hypothesis}
+\title{Sequential p-value for an intersection or elementary hypothesis}
 \usage{
 calc_seq_p(
   test_analysis = 2,
@@ -21,27 +21,32 @@ calc_seq_p(
     0.7071068, 0.6666667, 0.6992059, 1), nrow = 6, byrow = TRUE),
   spending_fun = gsDesign::sfHSD,
   spending_fun_par = -4,
-  info_frac = c(0.5, 1),
-  interval = c(1e-04, 0.2)
+  info_frac = seq_len(n_analysis)/n_analysis,
+  interval = c(1e-04, 0.2),
+  cum_alpha = NULL,
+  alpha = 0.025,
+  corr_order = NULL
 )
 }
 \arguments{
 \item{test_analysis}{The index of the analysis to be tested, such as 1, 2, ...}
 
-\item{test_hypothesis}{A character of the tested interaction/elementary hypothesis,
+\item{test_hypothesis}{The label of the intersection or elementary hypothesis,
 such as \code{"H1, H2, H3"}, \verb{H1, H2}, \code{"H1"}.}
 
-\item{p_obs}{Observed p-values up to \code{test_analysis}.}
+\item{p_obs}{Data frame of nominal p-values with one row per look
+through \code{test_analysis}, an \code{Analysis} or \code{analysis} index and numeric
+columns \code{H1}, \code{H2}, etc. All observed p-values must be in \verb{[0, 1]}.}
 
-\item{alpha_spending_type}{Type Boundary type.
+\item{alpha_spending_type}{Boundary type as in \code{\link[=generate_bounds]{generate_bounds()}}.
 \itemize{
-\item \code{0} - Bonferroni. Separate alpha spending for each hypotheses.
+\item \code{0} - Bonferroni. Separate alpha spending for each hypothesis.
 \item \code{1} - Fixed alpha spending for all hypotheses. Method 3a in the manuscript.
 \item \code{2} - Overall alpha spending for all hypotheses. Method 3b in the manuscript.
-\item \code{3} - Separate alpha spending for each hypotheses. Method 3c in the manuscript.
+\item \code{3} - Separate alpha spending for each hypothesis. Method 3c in the manuscript.
 }}
 
-\item{n_analysis}{Total number of analysis.}
+\item{n_analysis}{Total number of analyses.}
 
 \item{initial_weight}{Initial weight assigned to the elementary hypothesis.}
 
@@ -55,13 +60,29 @@ such as \code{"H1, H2, H3"}, \verb{H1, H2}, \code{"H1"}.}
 
 \item{info_frac}{Information fractions.}
 
-\item{interval}{Interval to search the uniroot.}
+\item{interval}{Initial search interval. The search expands as necessary
+towards 0 or 1. If no crossing is attainable the result is 1.}
+
+\item{cum_alpha}{For type 1 only, a nondecreasing vector of \code{k} cumulative
+error probabilities in \verb{[0, alpha]}. A zero increment skips the analysis.}
+
+\item{alpha}{Overall one-sided significance level.}
+
+\item{corr_order}{For an unlabeled matrix with multiple hypotheses and
+analyses, specify \code{"analysis"} for H1_A1, H2_A1, H1_A2, ... or
+\code{"hypothesis"} for H1_A1, H1_A2, H2_A1, ... . Labels take precedence.}
 }
 \value{
 The sequential p-values of the \code{test_hypothesis} at the \code{test_analysis}.
 }
 \description{
-Calculate sequential p-values for interaction/elementary hypothesis
+Sequential p-value for an intersection or elementary hypothesis
+}
+\details{
+For type 1, the cumulative spending fractions \code{cum_alpha / alpha}
+are fixed while the candidate significance level varies. Inversion uses
+all active looks through \code{test_analysis}. Numerical integration may
+affect the last digits. Set a seed for reproducible comparisons.
 }
 \examples{
 \donttest{
@@ -93,6 +114,7 @@ calc_seq_p(
     ),
     nrow = 6, byrow = TRUE
   ),
+  corr_order = "analysis",
   spending_fun = gsDesign::sfHSD,
   spending_fun_par = -4,
   info_frac = c(0.5, 1),

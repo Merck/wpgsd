@@ -14,7 +14,8 @@ subset_correlation_matrix(x, analysis = NULL, hypotheses = NULL)
 \item{hypotheses}{Optional vector of hypothesis indices to include}
 }
 \value{
-A new CorrelationMatrix object containing only the specified subset
+A new CorrelationMatrix in analysis-first order with consecutive
+indices matching \code{\link[=subset_event_table]{subset_event_table()}}.
 }
 \description{
 Extract a submatrix from a CorrelationMatrix object based on analysis numbers
@@ -30,7 +31,7 @@ event_data <- tibble(
   Analysis = c(1, 1, 1, 2, 2, 2),
   Event = c(155, 160, 85, 305, 320, 170)
 )
-corr_matrix <- generate_corr(event_data)
+corr_matrix <- generate_corr(event_data, type = "common_control")
 corr_obj <- CorrelationMatrix(
   matrix = corr_matrix,
   n_hypotheses = 2L,

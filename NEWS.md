@@ -1,3 +1,28 @@
+# wpgsd (development version)
+
+- `closed_test()` retains crossings of each local test across analyses.
+  It rejects incomplete observations and excludes zero-spend tests.
+- `adjusted_seq_p()` returns local and adjusted sequential p-values and
+  limiting intersections. Fixed spending is inverted at constant spending
+  fractions. The search expands beyond its initial interval when needed.
+- All four boundary methods support a single analysis. Cumulative spending
+  must be nondecreasing and cannot exceed overall alpha.
+- Labeled matrices and S7 objects can be used for testing in either order.
+  Unlabeled multi-look, multi-hypothesis matrices require `corr_order`.
+  Reordering event rows no longer changes overlap correlations.
+- `generate_event_table_cc()`, `generate_event_table_ol()` and
+  `generate_event_table_()` now return `H1`, `H2`, `Analysis`, `Event` in
+  place of `one_hypothesis`, `another_hypothesis`, `analysis`, `common_events`.
+  Mixed-arm counts are descriptive only.
+- The Dunnett vignette uses upper-tail p-values for interim futility
+  and shows how the joint cutoff can change the closed decision.
+- Use `type = "common_control"` in `generate_corr()`, `compute_correlations()`
+  and `generate_corr_s7()` for Dunnett comparisons. These now use arm
+  information or a fixed `allocation` to weight the shared control across
+  analyses. The default for overlapping populations is unchanged (#55).
+- `generate_event_table()` now returns integer hypothesis indices so its
+  output can go directly into the correlation functions and `EventTable()`.
+
 # wpgsd 0.3.0
 
 ## New Features

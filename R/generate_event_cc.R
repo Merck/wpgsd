@@ -8,18 +8,19 @@
 #' @param hypothesis A list containing hypotheses specifying comparisons between experimental arms and the control group,
 #'                   as well as comparisons among experimental arms.
 #'
-#' @return A dataframe with columns:
-#'   - `one_hypothesis`: The index of the first selected hypothesis from the provided list.
-#'   - `another_hypothesis`: The index of the second selected hypothesis from the provided list.
-#'   - `analysis`: The index indicating which analysis is being performed (e.g., interim or final).
-#'   - `common_events`: The calculated number of common events associated with the selected hypotheses.
+#' @return A tibble with hypothesis indices `H1` and `H2`, the `Analysis`
+#'   index in column order, and cumulative `Event` counts. Diagonal rows
+#'   contain totals and off-diagonal rows contain shared counts.
+#'   For a shared reference arm, pass the result to [generate_corr()] with
+#'   `type = "common_control"`. Mixed contrasts return descriptive counts
+#'   only. Computing their signed covariance requires additional information.
 #'
 #' @examples
 #' #------------------------Example of IA and FA
 #' event <- data.frame(
 #'   Population = c("Experimental 1", "Experimental 2", "Experimental 3", "Control"),
 #'   # Interim Analysis values indicating the number of events observed in each group
-#'   IA = c(70, 75, 80, 85), 
+#'   IA = c(70, 75, 80, 85),
 #'   FA = c(135, 150, 165, 170)
 #' )
 #'
@@ -35,7 +36,7 @@
 #' event <- data.frame(
 #'   Population = c("Experimental 1", "Experimental 2", "Experimental 3", "Control"),
 #'   # First Interim Analysis values indicating the number of events observed in each group
-#'   IA1 = c(70, 75, 80, 85), 
+#'   IA1 = c(70, 75, 80, 85),
 #'   # Second Interim Analysis values indicating the number of events observed in each group
 #'   IA2 = c(90, 95, 100, 105),
 #'   FA = c(135, 150, 165, 170)
@@ -50,35 +51,22 @@
 #' generate_event_table_cc(event, hypothesis)
 #' @export
 generate_event_table_cc <- function(event, hypothesis) {
-  result_df <- tibble(
-    one_hypothesis = integer(),
-    another_hypothesis = integer(),
-    analysis = integer(),
-    common_events = integer()
-  )
-
-  # Iterate through the input data to calculate the events
-  for (i in 1:length(hypothesis)) { # number of hypothesis
-    for (j in i:length(hypothesis)) {
-      for (k in 1:(ncol(event) - 1)) { # Iterate through the analyses
-        if (i != j) {
-          hyp_i <- unlist(strsplit(hypothesis[[i]], " vs. "))
-          hyp_j <- unlist(strsplit(hypothesis[[j]], " vs. "))
-          common_factor <- intersect(hyp_i, hyp_j)
-          eventn <- event[event$Population == common_factor, k + 1]
-        } else {
-          eventn <- event[i, k + 1] + event[event$Population == "Control", k + 1]
-        }
-
-        result_df <- rbind(result_df, tibble(
-          one_hypothesis = i,
-          another_hypothesis = j,
-          analysis = k,
-          common_events = eventn
-        ))
-        result_df <- result_df[order(result_df$analysis), ]
-      }
+  arms <- lapply(hypothesis, function(label) {
+    pair <- strsplit(label, " vs. ", fixed = TRUE)[[1]]
+    if (length(pair) != 2L || anyDuplicated(pair) || any(!nzchar(pair))) {
+      stop("Specify two distinct arms as 'Arm A vs. Arm B'.", call. = FALSE)
     }
+    pair
+  })
+  out <- event_pairs(event, hypothesis, function(i, j) intersect(arms[[i]], arms[[j]]))
+  # A mixed contrast may share an arm with opposite signs. Its counts alone
+  # cannot specify the covariance of the signed contrasts.
+  reference <- vapply(arms, function(pair) pair[2], character(1))
+  treatment <- vapply(arms, function(pair) pair[1], character(1))
+  attr(out, "comparison_type") <- if (length(unique(reference)) == 1L && !anyDuplicated(treatment)) {
+    "common_control"
+  } else {
+    "mixed_contrasts"
   }
-  return(result_df)
+  out
 }

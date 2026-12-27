@@ -60,8 +60,8 @@ my_event <- tibble::tribble(
   2, 3, 2, 170
 )
 
-# Generate correlation from events
-my_corr <- generate_corr(my_event)
+# Treat Table 2 as cumulative null information for a shared control
+my_corr <- generate_corr(my_event, type = "common_control")
 
 # Find the inflation factor for H1, H2 at analysis 1
 find_astar(

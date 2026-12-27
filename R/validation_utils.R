@@ -27,7 +27,7 @@
 #' - H1 <= H2 for all rows (correlation computation requirement)
 #' - Unique combinations of H1, H2, Analysis
 #' - Sequential hypothesis and analysis indices starting from 1
-#' - Multiple analyses required
+#' - Cumulative counts and feasible pairwise overlaps
 #' - Diagonal entries exist for all off-diagonal entries
 #'
 #' **S7 level (includes strict plus):**
@@ -93,8 +93,12 @@ validate_event_data_core <- function(data, validation_level = c("basic", "strict
     }
   }
 
-  # Basic event value check - only verify it's numeric for basic validation
-  # (Non-negative and integer checks happen in strict validation)
+  if (return_errors && length(errors)) {
+    return(errors)
+  }
+  if (!nrow(data) || !all(vapply(required_cols, function(x) all(is.finite(data[[x]])), logical(1)))) {
+    handle_error("Event data must contain rows and finite numeric values")
+  }
 
   # Return early if we have errors and return_errors = TRUE
   if (return_errors && length(errors) > 0) {
@@ -192,15 +196,7 @@ validate_event_data_core <- function(data, validation_level = c("basic", "strict
     return(errors)
   }
 
-  # Stop here for strict validation
-  if (validation_level == "strict") {
-    return(if (return_errors) NULL else invisible(TRUE))
-  }
-
-  # S7 validation - additional requirements for EventTable objects
-  # Note: S7 validation is more flexible - allows H1 > H2 and non-integer Event values
-
-  # S7 specific validation: Event counts non-decreasing across analyses for fixed H1, H2
+  # Both correlation paths require cumulative counts and feasible overlaps.
   for (h1 in unique(data$H1)) {
     for (h2 in unique(data$H2)) {
       subset_data <- data[data$H1 == h1 & data$H2 == h2, ]
@@ -213,7 +209,7 @@ validate_event_data_core <- function(data, validation_level = c("basic", "strict
     }
   }
 
-  # S7 specific validation: Diagonal entries must have Event >= corresponding off-diagonal entries
+  # A shared count cannot exceed either comparison total.
   for (i in seq_len(nrow(data))) {
     h1 <- data$H1[i]
     h2 <- data$H2[i]

@@ -55,9 +55,8 @@ test_that("EventTable validates data types and values", {
     Event = c(100, 200)
   )
 
-  expect_error(
-    EventTable(data = invalid_data1),
-    "H1 and H2 must be numeric"
+  expect_no_warning(
+    expect_error(EventTable(data = invalid_data1), "H1 and H2 must be numeric")
   )
 
   # Negative hypothesis index

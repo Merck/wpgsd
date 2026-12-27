@@ -4,19 +4,53 @@
 \alias{generate_corr}
 \title{Generate correlation matrix based on event counts}
 \usage{
-generate_corr(event)
+generate_corr(
+  event,
+  type = c("overlap_population", "common_control"),
+  allocation = NULL
+)
 }
 \arguments{
 \item{event}{Event count of each hypothesis at each analysis, including
 event count of the intersection of hypotheses.
 It contains 4 columns: \code{H1}, \code{H2}, \code{Analysis}, \code{Event}.
 \code{H1} needs to be listed as 1, 2, 3, etc. as numbers.}
+
+\item{type}{Use \code{"overlap_population"} (default) for overlapping or nested
+populations. Specify \code{"common_control"} for distinct experimental arms
+each compared with the same control.}
+
+\item{allocation}{Optional fixed positive randomization weights for
+\code{type = "common_control"}, one per experimental arm in hypothesis order
+followed by the control. For example, \code{c(1, 1, 2)} allocates twice as
+many participants to control as to either experimental arm.}
 }
 \value{
-A correlation matrix.
+A correlation matrix ordered by analysis then hypothesis, suitable
+for \code{\link[=generate_bounds]{generate_bounds()}}.
 }
 \description{
 Generate correlation matrix based on event counts
+}
+\details{
+For overlapping populations the numerator is the count shared at the
+earlier analysis. For a common control, supply the upper triangle at each
+analysis. Each diagonal contains the experimental plus control total and
+every off-diagonal contains the same control count. Counts are cumulative.
+
+With \code{allocation = NULL}, the common-control calculation treats the
+arm counts as cumulative null information. With fixed \code{allocation}, it
+divides the pooled count (counting control once) in the specified ratios.
+For survival endpoints this approximation assumes comparable follow-up
+and event rates under the null. If relative information changes over
+time, supply cumulative arm information in the table and omit \code{allocation}.
+Observed event differences alone need not reflect randomization.
+
+For independent arm scores with independent increments, an arm estimate
+has variance equal to the reciprocal of its information. Its covariance
+across two analyses equals its variance at the later analysis. Distinct
+comparisons share only the control term. Standardizing the resulting
+contrast covariances gives the correlations.
 }
 \examples{
 # Build the transition matrix
@@ -45,6 +79,11 @@ event <- tibble::tribble(
   2, 3, 2, 170
 )
 
-# Generate correlation from events
-gs_corr <- generate_corr(event)
+# Treat the Table 2 counts as cumulative null information by arm
+gs_corr <- generate_corr(event, type = "common_control")
+
+# Two doses with twice as many participants on control
+doses <- data.frame(H1 = c(1, 2, 1), H2 = c(1, 2, 2),
+                    Analysis = 1, Event = c(300, 300, 200))
+generate_corr(doses, type = "common_control", allocation = c(1, 1, 2))
 }
