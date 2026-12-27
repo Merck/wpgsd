@@ -44,8 +44,10 @@
 #'
 #' # ------------------------ Example of overall population
 #' event <- data.frame(
-#'   Population = c("Population 1", "Population 2", "Population 1 Intersection 2",
-#'                  "Overall population"),
+#'   Population = c(
+#'     "Population 1", "Population 2", "Population 1 Intersection 2",
+#'     "Overall population"
+#'   ),
 #'   IA = c(100, 110, 80, 225), # Interim analysis values for the overall population.
 #'   FA = c(200, 220, 160, 450) # Final analysis values for the overall population.
 #' )
@@ -71,7 +73,7 @@ generate_event_table_ <- function(event, hypothesis, type = c("common_control", 
 # with hypothesis order. Each row in the result indexes a hypothesis pair.
 event_pairs <- function(event, hypothesis, populations) {
   if (!is.data.frame(event) || !"Population" %in% names(event) ||
-      ncol(event) < 2L || anyNA(event$Population) || anyDuplicated(event$Population)) {
+    ncol(event) < 2L || anyNA(event$Population) || anyDuplicated(event$Population)) {
     stop("Supply unique Population labels and one or more analysis columns.", call. = FALSE)
   }
   values <- as.data.frame(event)[setdiff(names(event), "Population")]
@@ -79,7 +81,7 @@ event_pairs <- function(event, hypothesis, populations) {
     stop("Analysis columns must be numeric.", call. = FALSE)
   }
   if (any(!is.finite(as.matrix(values))) || any(as.matrix(values) < 0) ||
-      any(apply(values, 1, function(row) any(diff(row) < 0)))) {
+    any(apply(values, 1, function(row) any(diff(row) < 0)))) {
     stop("Supply finite, non-negative cumulative counts by population.", call. = FALSE)
   }
   ids <- seq_along(hypothesis)

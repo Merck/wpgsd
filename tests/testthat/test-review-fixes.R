@@ -78,8 +78,10 @@ test_that("a zero increment or weight cannot cause rejection", {
   expect_equal(flat$H1[4:5], c(0, 0))
   expect_equal(closed_test(flat, obs)$H2, c("Fail", "Fail"))
   for (method in 0:3) {
-    b <- generate_bounds(method, 2, c(1, 0), m, corr, t = c(0, 1),
-                         cum_alpha = if (method == 1) c(0, .025))
+    b <- generate_bounds(method, 2, c(1, 0), m, corr,
+      t = c(0, 1),
+      cum_alpha = if (method == 1) c(0, .025)
+    )
     expect_equal(b$H2[b$Hypotheses == "H1, H2"], c(0, 0))
     expect_equal(b$H1[b$Hypotheses == "H1"], c(0, .025))
   }
@@ -120,8 +122,10 @@ test_that("sequential inversion agrees with cumulative closure and scales fixed 
 test_that("the joint test spends the target alpha under the known null", {
   b <- calibrate(compute_correlations(events, type = "common_control"))
   # Independently integrate the four-dimensional null using Miwa's method.
-  truth <- kronecker(matrix(c(1, sqrt(.5), sqrt(.5), 1), 2),
-                     matrix(c(1, 1/3, 1/3, 1), 2))
+  truth <- kronecker(
+    matrix(c(1, sqrt(.5), sqrt(.5), 1), 2),
+    matrix(c(1, 1 / 3, 1 / 3, 1), 2)
+  )
   both <- b[b$Hypotheses == "H1, H2", ]
   z <- qnorm(as.vector(rbind(both$H1, both$H2)), lower.tail = FALSE)
   crossed <- 1 - as.numeric(mvtnorm::pmvnorm(
@@ -135,8 +139,10 @@ test_that("subsetting hypothesis-first S7 matrices matches reindexed event subse
   r <- as_correlation_matrix(compute_correlations(x))
   z <- subset_correlation_matrix(r, analysis = 2)
   expect_equal(z@matrix, generate_corr_s7(subset_event_table(as_event_table(x), analysis = 2))@matrix)
-  expect_equal(subset_correlation_matrix(r, hypotheses = 2)@matrix,
-               generate_corr_s7(subset_event_table(as_event_table(x), hypotheses = 2))@matrix)
+  expect_equal(
+    subset_correlation_matrix(r, hypotheses = 2)@matrix,
+    generate_corr_s7(subset_event_table(as_event_table(x), hypotheses = 2))@matrix
+  )
   expect_error(subset_correlation_matrix(r, analysis = 3), "indices")
 })
 

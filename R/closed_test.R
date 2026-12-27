@@ -75,7 +75,7 @@ closed_test <- function(bounds, p_obs) {
     }
     limits <- as.matrix(at_look[idx, h, drop = FALSE])
     if (!is.numeric(limits) || any(!is.na(limits[!member])) ||
-        any(!is.finite(limits[member]) | limits[member] < 0 | limits[member] > 1)) {
+      any(!is.finite(limits[member]) | limits[member] < 0 | limits[member] > 1)) {
       stop("Invalid or missing boundary for an intersection.", call. = FALSE)
     }
     # Zero is an inactive boundary, even if an observed p-value underflows.
@@ -112,14 +112,14 @@ intersection_members <- function(label, h) {
 # required when computing a sequential p-value at an earlier analysis.
 observed_p_values <- function(p_obs, h, look = NULL) {
   if (!is.data.frame(p_obs) || anyDuplicated(names(p_obs)) ||
-      !identical(hypothesis_columns(p_obs), h)) {
+    !identical(hypothesis_columns(p_obs), h)) {
     stop("Observed hypothesis columns must match the design.", call. = FALSE)
   }
   id <- intersect(c("Analysis", "analysis"), names(p_obs))
   if (length(id) != 1L) stop("Supply an Analysis column in p_obs.", call. = FALSE)
   times <- p_obs[[id]]
   if (!length(times) || !is.numeric(times) || any(!is.finite(times)) ||
-      any(times < 1 | times != floor(times)) || anyDuplicated(times)) {
+    any(times < 1 | times != floor(times)) || anyDuplicated(times)) {
     stop("Analysis IDs must be unique positive integers.", call. = FALSE)
   }
   if (is.null(look)) look <- max(times)

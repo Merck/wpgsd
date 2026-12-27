@@ -437,8 +437,10 @@ alternative <- tibble(
 )
 bonf <- closed_test(bound_Bonf, alternative)
 wpgsd <- closed_test(bound_WPGSD, alternative)
-stopifnot(bonf$H1[3] == "Fail", wpgsd$H1[3] == "Success",
-          all(bonf$H2 == "Fail"), all(wpgsd$H2 == "Fail"))
+stopifnot(
+  bonf$H1[3] == "Fail", wpgsd$H1[3] == "Success",
+  all(bonf$H2 == "Fail"), all(wpgsd$H2 == "Fail")
+)
 bind_rows(Bonferroni = bonf, WPGSD = wpgsd, .id = "Method") %>%
   gt() %>%
   tab_header(title = "Cumulative decisions for the alternative example")

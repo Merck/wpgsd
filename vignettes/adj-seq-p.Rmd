@@ -254,6 +254,6 @@ bounds <- generate_bounds(
 )
 decisions <- closed_test(bounds, observed)
 stopifnot(all((adjusted$p <= .025) ==
-              as.vector(t(as.matrix(decisions[c("H1", "H2", "H3")]) == "Success"))))
+  as.vector(t(as.matrix(decisions[c("H1", "H2", "H3")]) == "Success"))))
 decisions
 ```

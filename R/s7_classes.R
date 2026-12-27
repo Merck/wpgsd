@@ -167,7 +167,9 @@ subset_event_table <- function(x, analysis = NULL, hypotheses = NULL) {
 }
 
 subset_ids <- function(ids, n) {
-  if (is.null(ids)) return(seq_len(n))
+  if (is.null(ids)) {
+    return(seq_len(n))
+  }
   if (!length(ids) || !is.numeric(ids) || anyDuplicated(ids) || !all(ids %in% seq_len(n))) {
     stop("Subset indices must be distinct, valid, and nonempty.", call. = FALSE)
   }
@@ -351,7 +353,9 @@ CorrelationMatrix <- S7::new_class("CorrelationMatrix",
     }
 
     if (length(matrix) > 0) {
-      if (any(!is.finite(matrix))) return("Matrix entries must be finite")
+      if (any(!is.finite(matrix))) {
+        return("Matrix entries must be finite")
+      }
       # Check matrix is square
       if (nrow(matrix) != ncol(matrix)) {
         return("Matrix must be square")
@@ -562,7 +566,8 @@ generate_corr_s7 <- function(event_table, check = TRUE,
   n_analyses <- event_table@n_analyses
 
   corr_matrix <- compute_correlations(
-    event_data, check = check, type = match.arg(type), allocation = allocation
+    event_data,
+    check = check, type = match.arg(type), allocation = allocation
   )
   corr_matrix_reordered <- analysis_order(corr_matrix, n_analyses)
 

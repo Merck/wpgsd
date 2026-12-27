@@ -20,7 +20,7 @@
 #' event <- data.frame(
 #'   Population = c("Experimental 1", "Experimental 2", "Experimental 3", "Control"),
 #'   # Interim Analysis values indicating the number of events observed in each group
-#'   IA = c(70, 75, 80, 85), 
+#'   IA = c(70, 75, 80, 85),
 #'   FA = c(135, 150, 165, 170)
 #' )
 #'
@@ -36,7 +36,7 @@
 #' event <- data.frame(
 #'   Population = c("Experimental 1", "Experimental 2", "Experimental 3", "Control"),
 #'   # First Interim Analysis values indicating the number of events observed in each group
-#'   IA1 = c(70, 75, 80, 85), 
+#'   IA1 = c(70, 75, 80, 85),
 #'   # Second Interim Analysis values indicating the number of events observed in each group
 #'   IA2 = c(90, 95, 100, 105),
 #'   FA = c(135, 150, 165, 170)

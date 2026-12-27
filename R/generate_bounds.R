@@ -117,8 +117,10 @@ generate_bounds <- function(type = 1, k = 2, w, m, corr, alpha = 0.025, cum_alph
   corr <- testing_correlation(corr, length(w), k, corr_order)
   weights <- intersection_weights(w, m)
   bounds <- lapply(seq_len(nrow(weights)), function(j) {
-    local_bounds(weights[j, ], type, k, corr, alpha, cum_alpha, sf, sfparm, t,
-                 maxpts, abseps, tol)
+    local_bounds(
+      weights[j, ], type, k, corr, alpha, cum_alpha, sf, sfparm, t,
+      maxpts, abseps, tol
+    )
   })
   dplyr::arrange(dplyr::bind_rows(bounds), Analysis, Hypotheses)
 }
@@ -142,8 +144,10 @@ local_bounds <- function(weights, type, k, corr, alpha, cum_alpha, sf, sfparm, t
   if (type %in% c(1, 2)) {
     if (type == 2) {
       fun <- spending_argument(sf, 1, n)
-      cum_alpha <- fun(alpha = alpha, t = spending_argument(t, 1, n),
-                       param = spending_argument(sfparm, 1, n))$spend
+      cum_alpha <- fun(
+        alpha = alpha, t = spending_argument(t, 1, n),
+        param = spending_argument(sfparm, 1, n)
+      )$spend
     }
     spend <- check_spend(cum_alpha, k, alpha)
     base <- matrix(weights[active], k, length(active), byrow = TRUE)
@@ -214,8 +218,10 @@ local_bounds <- function(weights, type, k, corr, alpha, cum_alpha, sf, sfparm, t
       if (type == 3) xi[i] <- scale
     }
   }
-  out <- tibble::tibble(Analysis = seq_len(k),
-                        Hypotheses = paste0("H", members, collapse = ", "))
+  out <- tibble::tibble(
+    Analysis = seq_len(k),
+    Hypotheses = paste0("H", members, collapse = ", ")
+  )
   out <- dplyr::bind_cols(out, as.data.frame(p))
   if (type == 3) out$xi <- xi
   out

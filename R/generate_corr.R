@@ -89,8 +89,10 @@
 #' gs_corr <- generate_corr(event, type = "common_control")
 #'
 #' # Two doses with twice as many participants on control
-#' doses <- data.frame(H1 = c(1, 2, 1), H2 = c(1, 2, 2),
-#'                     Analysis = 1, Event = c(300, 300, 200))
+#' doses <- data.frame(
+#'   H1 = c(1, 2, 1), H2 = c(1, 2, 2),
+#'   Analysis = 1, Event = c(300, 300, 200)
+#' )
 #' generate_corr(doses, type = "common_control", allocation = c(1, 1, 2))
 generate_corr <- function(event, type = c("overlap_population", "common_control"),
                           allocation = NULL) {

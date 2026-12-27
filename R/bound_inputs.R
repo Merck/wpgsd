@@ -37,9 +37,10 @@ testing_correlation <- function(corr, n, k, corr_order = NULL) {
 
 check_spend <- function(spend, k, alpha) {
   if (!is.numeric(spend) || length(spend) != k || any(!is.finite(spend)) ||
-      any(spend < 0) || any(diff(spend) < 0) || any(spend > alpha + 8 * .Machine$double.eps)) {
+    any(spend < 0) || any(diff(spend) < 0) || any(spend > alpha + 8 * .Machine$double.eps)) {
     stop("Cumulative spending must have k finite, non-decreasing values between 0 and alpha.",
-         call. = FALSE)
+      call. = FALSE
+    )
   }
   pmin(spend, alpha)
 }
@@ -49,11 +50,11 @@ check_spend <- function(spend, k, alpha) {
 intersection_weights <- function(w, m) {
   n <- length(w)
   if (!is.numeric(w) || !n || any(!is.finite(w)) || any(w < 0) ||
-      sum(w) <= 0 || sum(w) > 1 + 1e-12) {
+    sum(w) <= 0 || sum(w) > 1 + 1e-12) {
     stop("Invalid initial hypothesis weights.", call. = FALSE)
   }
   if (!is.matrix(m) || !is.numeric(m) || any(dim(m) != n) || any(!is.finite(m)) ||
-      any(m < 0) || any(diag(m) != 0) || any(rowSums(m) > 1 + 1e-10)) {
+    any(m < 0) || any(diag(m) != 0) || any(rowSums(m) > 1 + 1e-10)) {
     stop("Invalid transition matrix.", call. = FALSE)
   }
   graph <- gMCPLite::setWeights(gMCPLite::matrix2graph(m), w)
@@ -72,8 +73,12 @@ intersection_weights <- function(w, m) {
 
 # Allow a common spending specification or one entry per hypothesis.
 spending_argument <- function(x, h, n) {
-  if (!is.list(x)) return(x)
-  if (length(x) == 1L) return(x[[1]])
+  if (!is.list(x)) {
+    return(x)
+  }
+  if (length(x) == 1L) {
+    return(x[[1]])
+  }
   if (length(x) != n) stop("Supply one spending specification per hypothesis.", call. = FALSE)
   x[[h]]
 }

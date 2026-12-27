@@ -93,7 +93,9 @@ validate_event_data_core <- function(data, validation_level = c("basic", "strict
     }
   }
 
-  if (return_errors && length(errors)) return(errors)
+  if (return_errors && length(errors)) {
+    return(errors)
+  }
   if (!nrow(data) || !all(vapply(required_cols, function(x) all(is.finite(data[[x]])), logical(1)))) {
     handle_error("Event data must contain rows and finite numeric values")
   }

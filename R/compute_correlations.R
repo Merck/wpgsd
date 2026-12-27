@@ -142,7 +142,9 @@ compute_correlations <- function(event, check = TRUE, return_matrix = TRUE,
     }
     results$Correlation <- shared / sqrt(first * second)
   }
-  if (!check && !return_matrix) return(results)
+  if (!check && !return_matrix) {
+    return(results)
+  }
   corr <- gen_corr(results, M = M, K = K)
   if (check) validate_correlation(corr)
   if (return_matrix) corr else results
@@ -158,11 +160,12 @@ correlation_pairs <- function(M, K) {
 
 validate_correlation <- function(corr) {
   if (!is.numeric(corr) || any(!is.finite(corr)) ||
-      !isSymmetric(unname(corr), tol = 1e-10) || any(abs(diag(corr) - 1) > 1e-10) ||
-      any(abs(corr) > 1 + 1e-10) ||
-      min(eigen(corr, symmetric = TRUE, only.values = TRUE)$values) < -1e-10) {
+    !isSymmetric(unname(corr), tol = 1e-10) || any(abs(diag(corr) - 1) > 1e-10) ||
+    any(abs(corr) > 1 + 1e-10) ||
+    min(eigen(corr, symmetric = TRUE, only.values = TRUE)$values) < -1e-10) {
     stop("Expected a finite, symmetric, positive semidefinite correlation matrix with unit diagonal.",
-         call. = FALSE)
+      call. = FALSE
+    )
   }
   invisible(TRUE)
 }
@@ -266,7 +269,7 @@ common_control_pairs <- function(event, M, K, allocation) {
   }
   if (!is.null(allocation)) {
     if (!is.numeric(allocation) || !is.null(dim(allocation)) || length(allocation) != M + 1 ||
-        any(!is.finite(allocation)) || any(allocation <= 0)) {
+      any(!is.finite(allocation)) || any(allocation <= 0)) {
       stop("Supply one positive finite allocation weight per arm, with control last.", call. = FALSE)
     }
     # Pool all arms once, then impose the planned null information ratios.
