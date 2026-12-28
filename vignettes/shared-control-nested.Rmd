@@ -90,11 +90,15 @@ m["H3", "H7"] <- 1
 m["H6", c("H11", "H13")] <- c(.60, .40)
 m["H10", c("H1", "H11", "H13")] <- c(.10, .35, .55)
 m["H14", c("H4", "H7")] <- c(.15, .85)
-stopifnot(abs(sum(initial) - alpha) < 1e-12, max(abs(rowSums(m) - 1)) < 1e-12,
-          all(diag(m) == 0), all(m >= 0), sum(m > 0) == 18)
+stopifnot(
+  abs(sum(initial) - alpha) < 1e-12, max(abs(rowSums(m) - 1)) < 1e-12,
+  all(diag(m) == 0), all(m >= 0), sum(m > 0) == 18
+)
 
-label <- paste0(ids, "  ", hyp$arm, " ", hyp$endpoint, "\n", hyp$population,
-                ifelse(hyp$claim == "NI", " NI", ""))
+label <- paste0(
+  ids, "  ", hyp$arm, " ", hyp$endpoint, "\n", hyp$population,
+  ifelse(hyp$claim == "NI", " NI", "")
+)
 graph <- gMCPLite::hGraph(
   nHypotheses = 14, nameHypotheses = label, alphaHypotheses = initial, m = m,
   x = rep(c(0, 9, 3, 6), c(3, 3, 4, 4)),
@@ -126,9 +130,11 @@ outgoing <- apply(m, 1, function(row) {
   j <- which(row > 0)
   paste(sprintf("%s (%.0f%%)", ids[j], 100 * row[j]), collapse = ", ")
 })
-knitr::kable(data.frame(hyp, alpha = initial, transfers = outgoing), row.names = FALSE,
+knitr::kable(data.frame(hyp, alpha = initial, transfers = outgoing),
+  row.names = FALSE,
   col.names = c("ID", "Arm", "Endpoint", "Population", "Claim", "Alpha", "Transfers"),
-  caption = "Illustrative initial graph. Transfers are fractions of the source node's alpha.")
+  caption = "Illustrative initial graph. Transfers are fractions of the source node's alpha."
+)
 ```
 
 </details>
@@ -230,8 +236,8 @@ stopifnot(
   isSymmetric(R_os), isSymmetric(R_same),
   min(eigen(R_os, symmetric = TRUE, only.values = TRUE)$values) > 0,
   max(abs(diag(R_os) - 1)) < 1e-12,
-  abs(R_os[1, 4] - 1/3) < 1e-12, abs(R_os[1, 2] - sqrt(.35/.60)) < 1e-12,
-  abs(R_os[1, 7] - sqrt(.60)) < 1e-12, abs(R_os[1, 12] - sqrt(.35 * .60)/3) < 1e-12
+  abs(R_os[1, 4] - 1 / 3) < 1e-12, abs(R_os[1, 2] - sqrt(.35 / .60)) < 1e-12,
+  abs(R_os[1, 7] - sqrt(.60)) < 1e-12, abs(R_os[1, 12] - sqrt(.35 * .60) / 3) < 1e-12
 )
 ```
 
@@ -265,8 +271,10 @@ control for both death and latent progression.
 hr <- data.frame(
   stratum = strata, A = c(.65, .95, 1.05), B = c(.80, .90, 1), control = 1
 )
-knitr::kable(hr, col.names = c("Stratum", "A", "B", "Control"),
-             digits = 2, caption = "Simulation inputs for the fictional regimens")
+knitr::kable(hr,
+  col.names = c("Stratum", "A", "B", "Control"),
+  digits = 2, caption = "Simulation inputs for the fictional regimens"
+)
 ```
 
 We use `simtrial` for enrollment, treatment allocation, death,
@@ -301,7 +309,7 @@ monitor <- function(os, pooled, targets) {
   # The later of the two milestones for each regimen, then the earlier regimen.
   ready <- function(high, positive) {
     which(counts[, high] >= targets[2, high] &
-          counts[, positive] >= targets[2, positive])[1]
+      counts[, positive] >= targets[2, positive])[1]
   }
   ready_at <- c(ready("H7", "H8"), ready("H11", "H12"))
   if (all(is.na(ready_at))) stop("Neither comparison reached both subgroup targets.")
@@ -360,11 +368,13 @@ stopifnot(
   all(pfs_cut$event >= os_cuts[[1]]$event),
   all(vapply(os_cuts, function(x) sum(x$event), numeric(1)) == demo$pooled),
   all(demo_targets[, "H7"] == c(95, 158)),
-  demo$actual[2, "H8"] == 269, demo$time[2, "H8"] == 269/270,
+  demo$actual[2, "H8"] == 269, demo$time[2, "H8"] == 269 / 270,
   demo$time[2, "H7"] == 1, demo$time[2, "H11"] == 1, demo$time[2, "H12"] == 1,
   all(demo$actual == t(vapply(os_cuts, function(x) {
-    vapply(os_id, function(j) sum(x$event[x$treatment %in% c(hyp$arm[j], "control") &
-      x$stratum %in% populations[[hyp$population[j]]]]), numeric(1))
+    vapply(os_id, function(j) {
+      sum(x$event[x$treatment %in% c(hyp$arm[j], "control") &
+        x$stratum %in% populations[[hyp$population[j]]]])
+    }, numeric(1))
   }, numeric(8))))
 )
 ```
@@ -385,13 +395,16 @@ There is no final PFS dataset in this analysis.
 
 ```{r realized-spending, echo=FALSE}
 count_pair <- function(k) paste(demo$actual[k, ], demo_targets[k, ], sep = " / ")
-knitr::kable(data.frame(
-  Test = ids[os_id], Arm = hyp$arm[os_id], Population = hyp$population[os_id],
-  Interim = count_pair(1), Final = count_pair(2),
-  t1 = demo$time[1, ], t2 = demo$time[2, ]
-), row.names = FALSE, digits = 4,
-   col.names = c("Test", "Arm", "Population", "Interim", "Final", "Interim t", "Final t"),
-   caption = "OS deaths observed / planned and the corresponding spending fractions")
+knitr::kable(
+  data.frame(
+    Test = ids[os_id], Arm = hyp$arm[os_id], Population = hyp$population[os_id],
+    Interim = count_pair(1), Final = count_pair(2),
+    t1 = demo$time[1, ], t2 = demo$time[2, ]
+  ),
+  row.names = FALSE, digits = 4,
+  col.names = c("Test", "Arm", "Population", "Interim", "Final", "Interim t", "Final t"),
+  caption = "OS deaths observed / planned and the corresponding spending fractions"
+)
 ```
 
 At the final cut, B versus control has met both subgroup targets.
@@ -415,8 +428,10 @@ member <- raw[, 1:14] == 1
 weights <- raw[, 14 + 1:14]
 colnames(weights) <- ids
 sets <- apply(member, 1, function(in_set) paste(ids[in_set], collapse = ", "))
-stopifnot(nrow(weights) == 2^14 - 1, all(weights[!member] == 0),
-          all(weights >= 0), max(abs(rowSums(weights) - 1)) < 1e-10)
+stopifnot(
+  nrow(weights) == 2^14 - 1, all(weights[!member] == 0),
+  all(weights >= 0), max(abs(rowSums(weights) - 1)) < 1e-10
+)
 ```
 
 We compare two ways to spend the **same graph weights**.
@@ -459,8 +474,10 @@ NI remains separate. Zero denotes an inactive test and `NA` a nonmember.
 # actual deaths for the correlation across looks, even if spending is capped.
 os_limit <- function(level, time, n) {
   spending <- gsDesign::sfLDOF(level, time)$spend
-  b <- gsDesign::gsBound1(theta = 0, I = n, a = rep(-Inf, 2),
-                          probhi = diff(c(0, spending)))
+  b <- gsDesign::gsBound1(
+    theta = 0, I = n, a = rep(-Inf, 2),
+    probhi = diff(c(0, spending))
+  )
   stopifnot(b$error == 0)
   pnorm(-b$b)
 }
@@ -472,16 +489,22 @@ os_corr <- function(x) {
   r <- sqrt(n[1, ] / n[2, ])
   u <- sqrt(1 - r^2)
   cross <- sweep(R_same, 2, r, "*")
-  rbind(cbind(R_same, cross),
-        cbind(t(cross), R_same * (outer(r, r) + outer(u, u))))
+  rbind(
+    cbind(R_same, cross),
+    cbind(t(cross), R_same * (outer(r, r) + outer(u, u)))
+  )
 }
 
 # A common multiplier inflates the reference limits to use the block's
 # cumulative spending, including the probability spent at the first look.
 inflate <- function(base, total, corr, previous = NULL) {
-  if (length(base) == 1L) return(base)
+  if (length(base) == 1L) {
+    return(base)
+  }
   f <- function(x) {
-    if (x == 0 && is.null(previous)) return(-total)
+    if (x == 0 && is.null(previous)) {
+      return(-total)
+    }
     if (is.null(previous) && length(base) <= 3L) {
       z <- qnorm(x * base, lower.tail = FALSE)
       return(1 - total - as.numeric(mvtnorm::pmvnorm(
@@ -550,8 +573,10 @@ as_bounds <- function(ref, pfs_limits) {
   ref$first[, pfs_id] <- pfs_limits
   limits <- rbind(ref$first, ref$last)
   limits[!rbind(member, member)] <- NA_real_
-  data.frame(Analysis = rep(1:2, each = nrow(weights)),
-             Hypotheses = rep(sets, 2), limits, stringsAsFactors = FALSE)
+  data.frame(
+    Analysis = rep(1:2, each = nrow(weights)),
+    Hypotheses = rep(sets, 2), limits, stringsAsFactors = FALSE
+  )
 }
 reference <- os_reference(demo)
 bonferroni <- as_bounds(reference, pfs_bonf)
@@ -576,8 +601,10 @@ cutoffs <- function(b, method) {
   data.frame(Look = c("Interim", "Final"), Method = method, x[c("H7", "H12")])
 }
 limits <- rbind(cutoffs(bonferroni, "Bonferroni"), cutoffs(parametric, "Blockwise WPGSD"))
-knitr::kable(limits[c(1, 3, 2, 4), ], row.names = FALSE, digits = 5,
-             caption = "Nominal one-sided cutoffs in the H1, H6, H7, H12, H13 intersection")
+knitr::kable(limits[c(1, 3, 2, 4), ],
+  row.names = FALSE, digits = 5,
+  caption = "Nominal one-sided cutoffs in the H1, H6, H7, H12, H13 intersection"
+)
 ```
 
 This is one of the 8,192 intersections required for H7. Below we
@@ -608,7 +635,8 @@ compare <- function(cut, j) {
     strata <- survival::strata
     pair$active <- as.integer(pair$treatment == hyp$arm[j])
     fit <- survival::coxph(
-      survival::Surv(tte, event) ~ active + strata(stratum), data = pair
+      survival::Surv(tte, event) ~ active + strata(stratum),
+      data = pair
     )
     z <- (log(1.20) - coef(fit)[1]) / sqrt(vcov(fit)[1, 1])
   } else {
@@ -657,11 +685,14 @@ rejected <- function(d, look, j) {
 claims <- function(d) {
   c(rejected(d, 1, pfs_id), rejected(d, 1, os_id), rejected(d, 2, os_id))
 }
-knitr::kable(data.frame(
-  Analysis = c("PFS interim (only test)", "OS interim", "OS final"),
-  Bonferroni = claims(bonf), WPGSD = claims(wp)
-), col.names = c("Analysis", "Weighted Bonferroni", "Blockwise WPGSD"),
-   caption = "Cumulative rejections in the simulated trial")
+knitr::kable(
+  data.frame(
+    Analysis = c("PFS interim (only test)", "OS interim", "OS final"),
+    Bonferroni = claims(bonf), WPGSD = claims(wp)
+  ),
+  col.names = c("Analysis", "Weighted Bonferroni", "Blockwise WPGSD"),
+  caption = "Cumulative rejections in the simulated trial"
+)
 ```
 
 ### Where does the sequence stop?
@@ -706,11 +737,14 @@ cannot pass alpha to H9, which in turn blocks H10.
 
 ```{r blocking-test, echo=FALSE}
 gate <- subset(parametric, Hypotheses == "H8, H9, H10")
-knitr::kable(data.frame(
-  Look = c("Interim", "Final"), p = obs$H8, gate[c("H8", "H9", "H10")]
-), digits = 5, row.names = FALSE,
-   col.names = c("Look", "H8 p-value", "H8 cutoff", "H9 cutoff", "H10 cutoff"),
-   caption = "The H8, H9, H10 intersection under either method. A zero cutoff means no test.")
+knitr::kable(
+  data.frame(
+    Look = c("Interim", "Final"), p = obs$H8, gate[c("H8", "H9", "H10")]
+  ),
+  digits = 5, row.names = FALSE,
+  col.names = c("Look", "H8 p-value", "H8 cutoff", "H9 cutoff", "H10 cutoff"),
+  caption = "The H8, H9, H10 intersection under either method. A zero cutoff means no test."
+)
 ```
 
 ### Why do the decisions differ for H7?
@@ -737,8 +771,10 @@ h7_test <- function(bounds) {
   final_hit <- crossing(last[, other], as.numeric(obs[2, other]))
   need <- !is.na(last[, "H7"]) & !interim_hit & !final_hit
   limits <- last[need, "H7"]
-  c(required = length(limits), cutoff = min(limits),
-    missed = sum(limits < obs$H7[2]))
+  c(
+    required = length(limits), cutoff = min(limits),
+    missed = sum(limits < obs$H7[2])
+  )
 }
 comparison <- rbind(h7_test(bonferroni), h7_test(parametric))
 ```
@@ -746,14 +782,17 @@ comparison <- rbind(h7_test(bonferroni), h7_test(parametric))
 </details>
 
 ```{r compare-h7, echo=FALSE}
-knitr::kable(data.frame(
-  Method = c("Weighted Bonferroni", "Blockwise WPGSD"),
-  Observed = obs$H7[2], Cutoff = comparison[, "cutoff"],
-  Missed = comparison[, "missed"],
-  Decision = ifelse(c(bonf$H7[2], wp$H7[2]) == "Success", "Reject", "Do not reject")
-), digits = c(0, 5, 5, 0, 0), row.names = FALSE,
-   col.names = c("Method", "H7 p-value", "H7 cutoff", "Intersections missed", "Decision"),
-   caption = "Final OS in High for regimen A. Both methods use the same simulated data.")
+knitr::kable(
+  data.frame(
+    Method = c("Weighted Bonferroni", "Blockwise WPGSD"),
+    Observed = obs$H7[2], Cutoff = comparison[, "cutoff"],
+    Missed = comparison[, "missed"],
+    Decision = ifelse(c(bonf$H7[2], wp$H7[2]) == "Success", "Reject", "Do not reject")
+  ),
+  digits = c(0, 5, 5, 0, 0), row.names = FALSE,
+  col.names = c("Method", "H7 p-value", "H7 cutoff", "Intersections missed", "Decision"),
+  caption = "Final OS in High for regimen A. Both methods use the same simulated data."
+)
 ```
 
 The observed H7 p-value of **`r sprintf("%.5f", obs$H7[2])`** lies
@@ -777,7 +816,7 @@ actual_corr <- os_corr(demo)
 stopifnot(
   min(eigen(actual_corr, symmetric = TRUE, only.values = TRUE)$values) > 0,
   max(abs(diag(actual_corr[1:6, 7:12])^2 -
-          demo$actual[1, ids[sup]] / demo$actual[2, ids[sup]])) < 1e-12,
+    demo$actual[1, ids[sup]] / demo$actual[2, ids[sup]])) < 1e-12,
   all(demo$time == sweep(pmin(demo$actual, demo_targets), 2, demo_targets[2, ], "/")),
   identical(names(initial)[initial > 0], c("H1", "H4", "H6", "H7", "H11", "H13")),
   max(abs(weights[sets == paste(ids, collapse = ", "), ] - w)) < 1e-12,
@@ -859,7 +898,9 @@ corr_os <- os_corr(demo)
 # observed p-value and stop at an earlier crossing or at 1.
 invert <- function(f, lower, upper = 1) {
   hi <- f(upper)
-  if (hi >= 0) return(upper)
+  if (hi >= 0) {
+    return(upper)
+  }
   uniroot(f, c(lower, upper), f.upper = hi, tol = 1e-8)$root
 }
 
@@ -868,7 +909,9 @@ os_seq <- function(j, weight = 1) {
   h <- ids[j]
   a <- match(j, sup)
   prior <- function(base) {
-    if (length(j) == 1) return(base)
+    if (length(j) == 1) {
+      return(base)
+    }
     inflate(base, sum(base), corr_os[a, a])
   }
   interim_gap <- function(level) {
@@ -883,18 +926,24 @@ os_seq <- function(j, weight = 1) {
     ref <- vapply(seq_along(j), function(i) {
       local <- level * weight[i]
       time <- demo$time[, h[i]]
-      c(os_limit(local, time, demo$actual[, h[i]]),
-        gsDesign::sfLDOF(local, time[2])$spend)
+      c(
+        os_limit(local, time, demo$actual[, h[i]]),
+        gsDesign::sfLDOF(local, time[2])$spend
+      )
     }, numeric(3))
-    if (length(j) == 1) return(observed[2, j] - ref[2, 1])
+    if (length(j) == 1) {
+      return(observed[2, j] - ref[2, 1])
+    }
 
     # Evaluate the calibration equation at the multiplier needed to cross.
     # A positive value means that crossing would exceed the block budget.
     ratio <- min(observed[2, j] / ref[2, ])
     both <- c(a, a + length(sup))
-    set.seed(57)  # Common integration draws as the candidate level changes.
+    set.seed(57) # Common integration draws as the candidate level changes.
     find_xi(sum(ref[3, ]), prior(ref[1, ]), ref[2, ], ratio,
-            corr_os[both, both], abseps = 1e-7)
+      corr_os[both, both],
+      abseps = 1e-7
+    )
   }
   # An interim crossing still counts at final.
   c(first, invert(final_gap, min(observed[, j]) / 2, first))
@@ -907,8 +956,10 @@ sequential[, os_id] <- vapply(os_id, os_seq, numeric(2))
 
 # Weighted Bonferroni and the two separate NI tests.
 weighted_p <- function(j, k) {
-  ratios <- sweep(weights[, j, drop = FALSE], 2, sequential[k, j],
-                  function(w, p) p / w)
+  ratios <- sweep(
+    weights[, j, drop = FALSE], 2, sequential[k, j],
+    function(w, p) p / w
+  )
   # Ignore tests with no allocation.
   ratios[weights[, j] == 0] <- 1
   pmin(1, do.call(pmin, as.data.frame(ratios)))
@@ -920,15 +971,25 @@ block_p <- function(nodes, patterns) {
     a <- which(weights[i, nodes] > 0)
     j <- nodes[a]
     w <- weights[i, j]
-    if (!length(j)) return(c(1, 1))
-    if (length(j) == 1) return(pmin(1, sequential[, j] / w))
-    if (identical(nodes, sup)) return(os_seq(j, w))
+    if (!length(j)) {
+      return(c(1, 1))
+    }
+    if (length(j) == 1) {
+      return(pmin(1, sequential[, j] / w))
+    }
+    if (identical(nodes, sup)) {
+      return(os_seq(j, w))
+    }
 
     # PFS has one look. Invert the common multiplier by integrating once.
     cutoffs <- w * min(observed[1, j] / w)
-    if (max(cutoffs) >= 1) return(c(1, 1))
-    prob <- mvtnorm::pmvnorm(upper = qnorm(cutoffs, lower.tail = FALSE),
-                            corr = R_same[a, a], algorithm = mvtnorm::TVPACK())
+    if (max(cutoffs) >= 1) {
+      return(c(1, 1))
+    }
+    prob <- mvtnorm::pmvnorm(
+      upper = qnorm(cutoffs, lower.tail = FALSE),
+      corr = R_same[a, a], algorithm = mvtnorm::TVPACK()
+    )
     rep(min(1, (1 - as.numeric(prob)) / sum(w)), 2)
   }, numeric(2))
   values[, patterns$index]
@@ -936,8 +997,10 @@ block_p <- function(nodes, patterns) {
 pfs_local <- block_p(pfs_id, pfs_blocks)
 os_local <- block_p(sup, os_blocks)
 local_p <- lapply(1:2, function(k) {
-  list(bonferroni = weighted_p(seq_along(ids), k),
-       wpgsd = pmin(pfs_local[k, ], os_local[k, ], weighted_p(ni, k)))
+  list(
+    bonferroni = weighted_p(seq_along(ids), k),
+    wpgsd = pmin(pfs_local[k, ], os_local[k, ], weighted_p(ni, k))
+  )
 })
 
 # Take the maximum over all intersections containing each hypothesis.
@@ -954,10 +1017,12 @@ close_p <- function(local, j) {
 inference <- function(k, j) {
   wb <- close_p(local_p[[k]]$bonferroni, j)
   pw <- close_p(local_p[[k]]$wpgsd, j)
-  data.frame(id = ids[j], nominal = observed[k, j], sequential = sequential[k, j],
-             bonferroni = wb$p, wpgsd = pw$p,
-             limit_bonf = wb$limiting, limit_wp = pw$limiting, row.names = ids[j],
-             stringsAsFactors = FALSE)
+  data.frame(
+    id = ids[j], nominal = observed[k, j], sequential = sequential[k, j],
+    bonferroni = wb$p, wpgsd = pw$p,
+    limit_bonf = wb$limiting, limit_wp = pw$limiting, row.names = ids[j],
+    stringsAsFactors = FALSE
+  )
 }
 ia_p <- inference(1, seq_along(ids))
 fa_p <- inference(2, os_id)
@@ -1007,17 +1072,22 @@ p_table <- function(tab, caption) {
   labels <- hyp[match(tab$id, ids), ]
   test <- paste(labels$arm, labels$endpoint, labels$population)
   test[labels$claim == "NI"] <- paste(test[labels$claim == "NI"], "(NI)")
-  knitr::kable(data.frame(
-    tab$id, test, fmt_p(tab$nominal), fmt_p(tab$sequential),
-    mark_p(tab$bonferroni), mark_p(tab$wpgsd)
-  ), format = "pipe", align = "llrrrr", row.names = FALSE,
-     col.names = c("ID", "Test", "Nominal", "Sequential", "Adj. Bonferroni", "Adj. WPGSD"),
-     caption = caption)
+  knitr::kable(
+    data.frame(
+      tab$id, test, fmt_p(tab$nominal), fmt_p(tab$sequential),
+      mark_p(tab$bonferroni), mark_p(tab$wpgsd)
+    ),
+    format = "pipe", align = "llrrrr", row.names = FALSE,
+    col.names = c("ID", "Test", "Nominal", "Sequential", "Adj. Bonferroni", "Adj. WPGSD"),
+    caption = caption
+  )
 }
 limiting_table <- function(tab, caption) {
-  knitr::kable(tab[c("id", "limit_bonf", "limit_wp")], row.names = FALSE,
-               col.names = c("ID", "Weighted Bonferroni", "Blockwise WPGSD"),
-               caption = caption)
+  knitr::kable(tab[c("id", "limit_bonf", "limit_wp")],
+    row.names = FALSE,
+    col.names = c("ID", "Weighted Bonferroni", "Blockwise WPGSD"),
+    caption = caption
+  )
 }
 ```
 
@@ -1113,23 +1183,26 @@ groups <- setNames(populations, c("H7", "H8", "H10"))
 os_rate <- log(2) / 14
 pfs_rate <- 2.25 * os_rate
 loss <- .002
-pair_ratio <- 1/2
+pair_ratio <- 1 / 2
 local_alpha <- .008
 spend <- list(sf = gsDesign::sfLDOF, param = 1, total_spend = local_alpha)
 enrollment <- function(g, months, rate) {
   define_enroll_rate(stratum = g, duration = months, rate = rate * fraction[g])
 }
 os_model <- function(middle, low) {
-  define_fail_rate(stratum = rep(names(fraction), each = 2),
-                   duration = rep(c(6, 150), 3), fail_rate = os_rate,
-                   dropout_rate = loss, hr = c(.70, .70, middle, middle, 1, low))
+  define_fail_rate(
+    stratum = rep(names(fraction), each = 2),
+    duration = rep(c(6, 150), 3), fail_rate = os_rate,
+    dropout_rate = loss, hr = c(.70, .70, middle, middle, 1, low)
+  )
 }
 calibrate_os <- function(months, end) {
   er <- enrollment(groups$H10, months, per_month * .75)
   target <- function(middle) {
     fr <- os_model(middle, 1)
     ahr(er[er$stratum != "Low", ], fr[fr$stratum != "Low", ],
-        total_duration = end, ratio = pair_ratio)$ahr - .75
+      total_duration = end, ratio = pair_ratio
+    )$ahr - .75
   }
   middle <- uniroot(target, c(.75, 1), tol = 1e-7)$root
   late <- function(low) {
@@ -1174,17 +1247,23 @@ plan <- function(months) {
   fr <- calibrate_os(months, end)
   all_enroll <- enrollment(groups$H10, months, per_month)
   deaths <- ahr(all_enroll, fr, total_duration = end, ratio = 1)$event
-  ia <- expected_time(all_enroll, fr, ratio = 1, target_event = .6 * deaths,
-                      interval = c(.01, end))$time
+  ia <- expected_time(all_enroll, fr,
+    ratio = 1, target_event = .6 * deaths,
+    interval = c(.01, end)
+  )$time
   times <- c(ia, end)
   by_group <- function(g, size) {
-    ahr_test(enrollment(g, months, per_month * .75),
-             fr[fr$stratum %in% g, ], times, size)
+    ahr_test(
+      enrollment(g, months, per_month * .75),
+      fr[fr$stratum %in% g, ], times, size
+    )
   }
   designs <- lapply(groups, by_group, size = TRUE)
   powers <- lapply(groups, by_group, size = FALSE)
-  list(months = months, n = months * per_month, times = times, fr = fr,
-       events = round(deaths * c(.6, 1)), designs = designs, powers = powers)
+  list(
+    months = months, n = months * per_month, times = times, fr = fr,
+    events = round(deaths * c(.6, 1)), designs = designs, powers = powers
+  )
 }
 upper_prob <- function(x) tail(x$bound$probability[x$bound$bound == "upper"], 1)
 requirements <- function(x) {
@@ -1231,26 +1310,32 @@ candidates <- lapply(grid, plan)
 selected <- match(months, grid)
 main <- candidates[[selected]]
 details <- pw_info(enrollment(groups$H10, main$months, .75 * per_month), main$fr,
-                   total_duration = main$times[2], ratio = pair_ratio)
+  total_duration = main$times[2], ratio = pair_ratio
+)
 by_period <- function(dat) exp(weighted.mean(log(dat$hr), dat$event))
 early <- by_period(subset(details, t == 0))
 late_hr <- by_period(subset(details, t == 6))
 set.seed(57)
 power_table <- do.call(rbind, lapply(candidates, function(x) {
   p <- os_power(x)
-  data.frame(Months = x$months, N = x$n, H7 = p[1], H8 = p[2], H10 = p[3],
-             Joint = joint_power(x), Lower = 1 - sum(1 - p))
+  data.frame(
+    Months = x$months, N = x$n, H7 = p[1], H8 = p[2], H10 = p[3],
+    Joint = joint_power(x), Lower = 1 - sum(1 - p)
+  )
 }))
 ```
 
 </details>
 
 ```{r os-model-table, echo=FALSE}
-knitr::kable(data.frame(
-  Stratum = names(fraction), Share = sprintf("%.0f%%", 100 * fraction),
-  Early = main$fr$hr[c(1, 3, 5)], Late = main$fr$hr[c(2, 4, 6)]
-), digits = 4, col.names = c("Stratum", "Share", "HR through month 6", "HR after month 6"),
-   caption = "OS hazard ratios versus control for both A and B in the 2,960-person design")
+knitr::kable(
+  data.frame(
+    Stratum = names(fraction), Share = sprintf("%.0f%%", 100 * fraction),
+    Early = main$fr$hr[c(1, 3, 5)], Late = main$fr$hr[c(2, 4, 6)]
+  ),
+  digits = 4, col.names = c("Stratum", "Share", "HR through month 6", "HR after month 6"),
+  caption = "OS hazard ratios versus control for both A and B in the 2,960-person design"
+)
 ```
 
 For All, the early AHR is **`r sprintf("%.3f", early)`**, followed by
@@ -1287,17 +1372,22 @@ The populations overlap, so the deaths cannot be added across rows.
 last_value <- function(x, column) {
   vapply(x, function(d) tail(d$analysis[[column]], 1), numeric(1))
 }
-knitr::kable(data.frame(
-  Test = names(groups), Population = names(populations),
-  AHR = last_value(main$powers, "ahr"),
-  Pair = ceiling(last_value(main$designs, "n")),
-  Events = ceiling(last_value(main$designs, "event")),
-  N = requirements(main),
-  Planned = round(last_value(main$powers, "event"))
-), digits = 3, row.names = FALSE,
-   col.names = c("Test", "Population", "AHR", "Pair N for 90%", "Deaths for 90%",
-                 "Total N for 90%", "Planned deaths"),
-   caption = "OS requirements at the selected analysis dates. H10 requires the largest total enrollment.")
+knitr::kable(
+  data.frame(
+    Test = names(groups), Population = names(populations),
+    AHR = last_value(main$powers, "ahr"),
+    Pair = ceiling(last_value(main$designs, "n")),
+    Events = ceiling(last_value(main$designs, "event")),
+    N = requirements(main),
+    Planned = round(last_value(main$powers, "event"))
+  ),
+  digits = 3, row.names = FALSE,
+  col.names = c(
+    "Test", "Population", "AHR", "Pair N for 90%", "Deaths for 90%",
+    "Total N for 90%", "Planned deaths"
+  ),
+  caption = "OS requirements at the selected analysis dates. H10 requires the largest total enrollment."
+)
 ```
 
 At **80 participants per month**, reducing enrollment also shortens
@@ -1317,9 +1407,11 @@ fractions can differ slightly by population.
 as_percent <- function(p) sprintf("%.1f%%", 100 * p)
 tab <- power_table
 tab[3:7] <- lapply(tab[3:7], as_percent)
-knitr::kable(tab, row.names = FALSE, align = rep("r", 7),
-   col.names = c("Accrual (months)", "Total N", "H7", "H8", "H10", "All three", "Lower bound"),
-   caption = "Asymptotic probability of crossing the specified OS boundaries by final analysis")
+knitr::kable(tab,
+  row.names = FALSE, align = rep("r", 7),
+  col.names = c("Accrual (months)", "Total N", "H7", "H8", "H10", "All three", "Lower bound"),
+  caption = "Asymptotic probability of crossing the specified OS boundaries by final analysis"
+)
 ```
 
 **All three** uses a six-dimensional normal approximation, with two
@@ -1357,12 +1449,15 @@ colnames(targets) <- ids[os_id]
 ```
 
 ```{r planned-events, echo=FALSE}
-knitr::kable(data.frame(
-  Population = names(populations), Interim = planned_pair[1, ], Final = planned_pair[2, ],
-  Fraction = planned_pair[1, ] / planned_pair[2, ]
-), digits = 4, row.names = FALSE,
-   col.names = c("Population", "Interim deaths", "Final deaths", "Interim spending fraction"),
-   caption = "Planned OS deaths within each treatment comparison, including its controls")
+knitr::kable(
+  data.frame(
+    Population = names(populations), Interim = planned_pair[1, ], Final = planned_pair[2, ],
+    Fraction = planned_pair[1, ] / planned_pair[2, ]
+  ),
+  digits = 4, row.names = FALSE,
+  col.names = c("Population", "Interim deaths", "Final deaths", "Interim spending fraction"),
+  caption = "Planned OS deaths within each treatment comparison, including its controls"
+)
 ```
 
 For each regimen the High and Positive milestones are
@@ -1402,11 +1497,15 @@ pfs_plan <- Map(pfs_power, rep(groups, 2), pfs_levels)
 draw_trial <- function(design) {
   # Preserve the same death times, treatment and dropout for both endpoints.
   fr <- design$fr
-  cells <- data.frame(stratum = fr$stratum, period = rep(1:2, 3),
-                      duration = fr$duration, rate = fr$fail_rate)
-  fail <- rbind(transform(cells, treatment = "A", rate = rate * fr$hr),
-                transform(cells, treatment = "B", rate = rate * fr$hr),
-                transform(cells, treatment = "control"))
+  cells <- data.frame(
+    stratum = fr$stratum, period = rep(1:2, 3),
+    duration = fr$duration, rate = fr$fail_rate
+  )
+  fail <- rbind(
+    transform(cells, treatment = "A", rate = rate * fr$hr),
+    transform(cells, treatment = "B", rate = rate * fr$hr),
+    transform(cells, treatment = "control")
+  )
   os <- simtrial::sim_pw_surv(
     n = design$n, block = c("A", "B", "control", "control"),
     stratum = data.frame(stratum = names(fraction), p = fraction),
@@ -1446,12 +1545,15 @@ sim <- replicate(nsim, draw_trial(main), simplify = FALSE)
 </details>
 
 ```{r pfs-power-table, echo=FALSE}
-knitr::kable(data.frame(
-  ID = ids[pfs_id], Arm = hyp$arm[pfs_id], Population = hyp$population[pfs_id],
-  Level = pfs_levels, Events = round(last_value(pfs_plan, "event")),
-  Power = as_percent(vapply(pfs_plan, upper_prob, numeric(1)))
-), row.names = FALSE, col.names = c("ID", "Arm", "Population", "Level", "PFS events", "Power"),
-   caption = "Stand-alone PFS power at the OS interim. Events are expected counts within each comparison.")
+knitr::kable(
+  data.frame(
+    ID = ids[pfs_id], Arm = hyp$arm[pfs_id], Population = hyp$population[pfs_id],
+    Level = pfs_levels, Events = round(last_value(pfs_plan, "event")),
+    Power = as_percent(vapply(pfs_plan, upper_prob, numeric(1)))
+  ),
+  row.names = FALSE, col.names = c("ID", "Arm", "Population", "Level", "PFS events", "Power"),
+  caption = "Stand-alone PFS power at the OS interim. Events are expected counts within each comparison."
+)
 ```
 
 H1 and H4 each have **`r as_percent(upper_prob(pfs_plan[[1]]))`**
@@ -1518,7 +1620,8 @@ wp_crossings <- function(ref, corr, p) {
       if (is.null(prior)) prior <- inflate(base, spend, corr[a, a])
       both <- c(a, a + length(sup))
       hits[i, 2] <- find_xi(total[i], prior, final, fa, corr[both, both],
-                            abseps = 1e-7) <= 0
+        abseps = 1e-7
+      ) <= 0
     }
   }
   hits[os_blocks$index, , drop = FALSE]
@@ -1535,8 +1638,10 @@ assess <- function(trial) {
     if (wp) ia <- ia | adjusted[, 1]
     fa <- ia | hit(ref$last[, j], j, 2)
     if (wp) fa <- fa | adjusted[, 2]
-    c(colSums(member[!ia, pfs_id, drop = FALSE]) == 0,
-      colSums(member[!fa, os_id, drop = FALSE]) == 0)
+    c(
+      colSums(member[!ia, pfs_id, drop = FALSE]) == 0,
+      colSums(member[!fa, os_id, drop = FALSE]) == 0
+    )
   }
   marginal <- vapply(names(groups), function(h) {
     lim <- os_limit(local_alpha, x$time[, h], x$actual[, h])
@@ -1561,8 +1666,10 @@ stopifnot(
   abs(main$powers$H8$analysis$ahr[2] - .75) < 1e-6,
   abs(late_hr - .8) < 1e-6, early < 1, main$fr$hr[5] == 1,
   all(abs(vapply(main$designs, upper_prob, numeric(1)) - .9) < .0001),
-  all(abs(vapply(main$powers, function(x) tail(x$bound$probability0, 1),
-                 numeric(1)) - local_alpha) < 1e-5),
+  all(abs(vapply(
+    main$powers, function(x) tail(x$bound$probability0, 1),
+    numeric(1)
+  ) - local_alpha) < 1e-5),
   all(os_power(main) >= .9), all(requirements(main) <= main$n),
   all(power_table$Joint >= power_table$Lower - 1e-5),
   margin(n_block - 4) < 0, margin(n_block) >= 0,
@@ -1601,13 +1708,18 @@ results <- rbind(
   c(os_power(main), power_table$Joint[selected]),
   os_rates(marginal_hits), os_rates(bonf_hits), os_rates(wp_hits)
 )
-knitr::kable(data.frame(
-  Method = c("Stand-alone, asymptotic", "Stand-alone, simulated",
-             "Graph, weighted Bonferroni", "Graph, blockwise WPGSD"),
-  H7 = as_percent(results[, 1]), H8 = as_percent(results[, 2]),
-  H10 = as_percent(results[, 3]), Joint = as_percent(results[, 4])
-), col.names = c("Method", "H7", "H8", "H10", "All three"),
-   caption = "OS power for regimen A. Both graphical procedures use the same simulated trials.")
+knitr::kable(
+  data.frame(
+    Method = c(
+      "Stand-alone, asymptotic", "Stand-alone, simulated",
+      "Graph, weighted Bonferroni", "Graph, blockwise WPGSD"
+    ),
+    H7 = as_percent(results[, 1]), H8 = as_percent(results[, 2]),
+    H10 = as_percent(results[, 3]), Joint = as_percent(results[, 4])
+  ),
+  col.names = c("Method", "H7", "H8", "H10", "All three"),
+  caption = "OS power for regimen A. Both graphical procedures use the same simulated trials."
+)
 ```
 
 ```{r cut-summary, echo=FALSE}
