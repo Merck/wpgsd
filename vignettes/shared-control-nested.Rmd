@@ -30,7 +30,7 @@ regimen A down the **second column, H7 through H10**. At the final
 overall survival (OS) analysis, only blockwise WPGSD rejects H7.
 The sequence stops at H8. We selected this simulated cohort to show
 that specific difference between methods. [Compare the decisions](#where-does-the-sequence-stop)
-or start with the testing graph.
+or go directly to the [sequential and adjusted p-values](#sequential-and-adjusted-p-values).
 
 For prospective planning, [size the trial for OS](#how-many-participants-for-os)
 and compare asymptotic power with a small simulation using both regimens.
@@ -62,7 +62,7 @@ info <- events / max(events)
 arms <- c("A", "B", "control")
 allocation <- c(1, 1, 2)
 strata <- c("High", "Middle", "Low")
-prevalence <- c(.25, .35, .40)
+prevalence <- c(.35, .25, .40)
 populations <- list(High = "High", Positive = c("High", "Middle"), All = strata)
 ids <- paste0("H", 1:14)
 pfs_id <- 1:6
@@ -143,19 +143,33 @@ knitr::kable(data.frame(hyp, alpha = initial, transfers = outgoing), row.names =
 | Testing graph | Original allocations and transitions in Figure S1 | Same six starting nodes and all directed links, with new initial amounts and new splits at H6, H10 and H14 |
 | Timing | Two interim analyses and a final analysis, with completion varying by hypothesis | PFS once at interim, OS at interim and final |
 
-The marker has three mutually exclusive strata. High accounts for 25%,
-Middle for 35% and Low for 40% of the planned population. Positive
+The marker has three mutually exclusive strata. High accounts for 35%,
+Middle for 25% and Low for 40% of the planned population. Positive
 includes High and Middle. All includes everyone. The experimental
 regimens each have half as many participants as the control.
 
 ## What can be tested at each look?
 
-At **360 deaths** pooled across all three arms, use the same cutoff for
-all 14 tests. This is the only PFS analysis. At **600 deaths**, update
-only OS. The OS information fractions are fixed at 0.60 and 1 for
-this example. Each OS test or group of tests spends $t^3$ of its local
-level by information fraction $t$, so the interim share is 21.6%.
-The PFS tests use their entire local level at interim.
+At **360 pooled deaths**, test PFS once and perform the interim OS
+analyses. The final OS cut requires at least **600 pooled deaths**.
+In addition, at least one treatment comparison (A or B versus control)
+must reach **both** its High and Positive death targets. We take the
+first common date that satisfies these requirements. We use cumulative
+death counts without treatment effect estimates to choose the dates.
+
+For each OS test use [Lan–DeMets O'Brien–Fleming spending](https://keaven.github.io/gsDesign/reference/sfLDOF.html)
+at a fraction specific to the comparison, population and look.
+Let $D_{jk}$ and $P_{jk}$ denote the observed and planned cumulative
+deaths for test $j$ at look $k$. The spending fraction is
+
+$$
+t_{jk}=\frac{\min(D_{jk}, P_{jk})}{P_{j2}},\qquad k=1,2.
+$$
+
+Counts include only the two arms in comparison $j$. Extra deaths cannot
+accelerate spending past the planned amount at either look. A comparison
+short of its target at the final cut leaves some alpha unspent. Each PFS
+test uses its full local level at interim.
 
 The initial allocations total 0.005 for PFS and 0.020 for OS. Transfers
 connect both endpoints in **one family**. For example, removing H6
@@ -177,11 +191,11 @@ $1/3$ for the planned allocation. Two nested sets with information
 shares $x$ and $y$ have correlation $\min(x,y)/\sqrt{xy}$ for the same
 comparison. The same formula applies across information times.
 
-Under these assumptions the three factors multiply. For example, the
+At the planned common information fractions the three factors multiply. The
 interim A High statistic and final B All statistic for OS have correlation
 
 $$
-\frac{1}{3}\sqrt{0.25}\sqrt{0.60} \approx 0.1291.
+\frac{1}{3}\sqrt{0.35}\sqrt{0.60} \approx 0.1528.
 $$
 
 First compute the arm factor with `generate_corr()`. Combine it with the
@@ -189,6 +203,12 @@ population factor, then add time for OS. The six superiority statistics
 at one look are ordered A High, A Positive, A All, B High, B Positive,
 B All. Their IDs are H1 through H6 for PFS and H7, H8, H10, H11, H12,
 H14 for OS. NI uses only its own correlation across looks.
+
+At analysis we use each test's **actual** interim-to-final death ratio
+to combine independent stage increments. Within each increment we use
+the planned arm and population correlations. This gives the planned
+correlation matrix when timing ratios agree with the plan.
+The spending cap does not change the counts used for correlations.
 
 ```{r correlations}
 planned <- data.frame(
@@ -210,8 +230,8 @@ stopifnot(
   isSymmetric(R_os), isSymmetric(R_same),
   min(eigen(R_os, symmetric = TRUE, only.values = TRUE)$values) > 0,
   max(abs(diag(R_os) - 1)) < 1e-12,
-  abs(R_os[1, 4] - 1/3) < 1e-12, abs(R_os[1, 2] - sqrt(.25/.60)) < 1e-12,
-  abs(R_os[1, 7] - sqrt(.60)) < 1e-12, abs(R_os[1, 12] - sqrt(.25 * .60)/3) < 1e-12
+  abs(R_os[1, 4] - 1/3) < 1e-12, abs(R_os[1, 2] - sqrt(.35/.60)) < 1e-12,
+  abs(R_os[1, 7] - sqrt(.60)) < 1e-12, abs(R_os[1, 12] - sqrt(.35 * .60)/3) < 1e-12
 )
 ```
 
@@ -226,6 +246,161 @@ null, replace the population shares with an appropriate information
 model. The overlapping-population formula applied directly to the total
 events in each pair of arms would give the wrong contribution from a
 shared control under unequal randomization.
+
+## How are the data generated?
+
+We selected the illustrative hazard ratios and simulation seed **147352**
+to put the final H7 p-value between the two methods’ cutoffs while
+keeping H8 above its boundary. All p-values come from the same
+participants, with no manual changes. The prospective power calculations
+below use separate assumptions and independently simulated trials.
+
+The fictional cohort has 1,200 participants. Enrollment proceeds
+at 80 participants per month on average. The control median time to
+death is 14 months. The monthly dropout hazard is 0.002 in every cell.
+The table gives the invented hazard ratios for A and B relative to
+control for both death and latent progression.
+
+```{r hypothetical-effects}
+hr <- data.frame(
+  stratum = strata, A = c(.65, .95, 1.05), B = c(.80, .90, 1), control = 1
+)
+knitr::kable(hr, col.names = c("Stratum", "A", "B", "Control"),
+             digits = 2, caption = "Simulation inputs for the fictional regimens")
+```
+
+We use `simtrial` for enrollment, treatment allocation, death,
+progression and dropout. Conditional on arm and stratum, the latent
+progression and death times are independent exponentials. The progression
+hazard is 1.25 times the death hazard. PFS ends at the earlier of death
+and progression. Each participant keeps the same enrollment, death and
+dropout times across endpoints. This simple model makes PFS and OS
+dependent. The example
+uses `simtrial` 1.1.0 and passes the planned 1/2 ratio explicitly to the
+counting-process method for each logrank test.
+
+<details>
+<summary>Reproduce the synthetic cohort and common calendar cuts</summary>
+
+For this illustration, multiply each pooled target by the population
+share and the 75% allocation to each experimental arm plus control.
+Round half deaths up. The prospective example later uses model-based
+expected deaths for each pair.
+
+```{r monitoring}
+# Each contrast includes its own experimental arm and the shared control.
+pair_deaths <- function(os, j) {
+  os$fail == 1 & os$treatment %in% c(hyp$arm[j], "control") &
+    os$stratum %in% populations[[hyp$population[j]]]
+}
+monitor <- function(os, pooled, targets) {
+  d <- os[os$fail == 1, ]
+  d <- d[order(d$cte), ]
+  counts <- vapply(os_id, function(j) cumsum(pair_deaths(d, j)), integer(nrow(d)))
+  colnames(counts) <- ids[os_id]
+  # The later of the two milestones for each regimen, then the earlier regimen.
+  ready <- function(high, positive) {
+    which(counts[, high] >= targets[2, high] &
+          counts[, positive] >= targets[2, positive])[1]
+  }
+  ready_at <- c(ready("H7", "H8"), ready("H11", "H12"))
+  if (all(is.na(ready_at))) stop("Neither comparison reached both subgroup targets.")
+  first_ready <- min(ready_at, na.rm = TRUE)
+  at <- c(pooled[1], max(pooled[2], first_ready))
+  stopifnot(all(is.finite(at)), at[1] < at[2], at[2] <= nrow(d))
+  actual <- counts[at, , drop = FALSE]
+  time <- sweep(pmin(actual, targets), 2, targets[2, ], "/")
+  stopifnot(all(actual[2, ] > actual[1, ]), all(time[1, ] < time[2, ]), all(time <= 1))
+  list(dates = d$cte[at], pooled = at, actual = actual, time = time)
+}
+```
+
+```{r simulate}
+rates <- data.frame(
+  stratum = rep(strata, 3), treatment = rep(arms, each = 3),
+  period = 1, duration = 100,
+  rate = log(2) / 14 * unlist(hr[arms], use.names = FALSE)
+)
+set.seed(147352)
+cohort <- simtrial::sim_pw_surv(
+  n = 1200, block = rep(arms, allocation),
+  stratum = data.frame(stratum = strata, p = prevalence),
+  enroll_rate = data.frame(duration = 15, rate = 80),
+  fail_rate = rates, dropout_rate = transform(rates, rate = .002)
+)
+progression <- numeric(nrow(cohort))
+for (j in seq_len(nrow(rates))) {
+  use <- cohort$stratum == rates$stratum[j] & cohort$treatment == rates$treatment[j]
+  progression[use] <- simtrial::rpwexp(
+    n = sum(use), fail_rate = data.frame(duration = 100, rate = 1.25 * rates$rate[j])
+  )
+}
+pfs <- cohort
+pfs$fail_time <- pmin(progression, cohort$fail_time)
+pfs$cte <- pfs$enroll_time + pmin(pfs$fail_time, pfs$dropout_time)
+pfs$fail <- as.integer(pfs$fail_time <= pfs$dropout_time)
+
+shares <- vapply(populations, function(g) sum(prevalence[strata %in% g]), numeric(1))
+demo_targets <- floor(outer(events * .75, shares[hyp$population[os_id]]) + .5)
+colnames(demo_targets) <- ids[os_id]
+demo <- monitor(cohort, events, demo_targets)
+dates <- demo$dates
+os_cuts <- lapply(dates, function(month) simtrial::cut_data_by_date(cohort, month))
+pfs_cut <- simtrial::cut_data_by_date(pfs, dates[1])
+```
+
+</details>
+
+```{r check-cuts, include=FALSE}
+stopifnot(
+  all(pfs$fail_time <= cohort$fail_time), all(pfs$cte <= cohort$cte),
+  all(progression > 0), nrow(pfs_cut) == nrow(os_cuts[[1]]),
+  identical(pfs_cut$treatment, os_cuts[[1]]$treatment),
+  identical(pfs_cut$stratum, os_cuts[[1]]$stratum),
+  all(pfs_cut$event >= os_cuts[[1]]$event),
+  all(vapply(os_cuts, function(x) sum(x$event), numeric(1)) == demo$pooled),
+  all(demo_targets[, "H7"] == c(95, 158)),
+  demo$actual[2, "H8"] == 269, demo$time[2, "H8"] == 269/270,
+  demo$time[2, "H7"] == 1, demo$time[2, "H11"] == 1, demo$time[2, "H12"] == 1,
+  all(demo$actual == t(vapply(os_cuts, function(x) {
+    vapply(os_id, function(j) sum(x$event[x$treatment %in% c(hyp$arm[j], "control") &
+      x$stratum %in% populations[[hyp$population[j]]]]), numeric(1))
+  }, numeric(8))))
+)
+```
+
+```{r events, echo=FALSE}
+knitr::kable(data.frame(
+  Look = c("Interim", "Final"), Month = round(dates, 1),
+  Enrolled = vapply(os_cuts, nrow, integer(1)),
+  PFS = c(sum(pfs_cut$event), "No analysis"), Deaths = demo$pooled
+), caption = "Simulated event counts across all arms at each cutoff")
+```
+
+At the interim date the PFS count includes deaths before progression.
+Adding the death count again would double-count some patients.
+There is no final PFS dataset in this analysis.
+
+### Which comparisons reached their targets?
+
+```{r realized-spending, echo=FALSE}
+count_pair <- function(k) paste(demo$actual[k, ], demo_targets[k, ], sep = " / ")
+knitr::kable(data.frame(
+  Test = ids[os_id], Arm = hyp$arm[os_id], Population = hyp$population[os_id],
+  Interim = count_pair(1), Final = count_pair(2),
+  t1 = demo$time[1, ], t2 = demo$time[2, ]
+), row.names = FALSE, digits = 4,
+   col.names = c("Test", "Arm", "Population", "Interim", "Final", "Interim t", "Final t"),
+   caption = "OS deaths observed / planned and the corresponding spending fractions")
+```
+
+At the final cut, B versus control has met both subgroup targets.
+For A versus control, Positive has 269 of 270 planned deaths.
+Consequently H8 spends at $269/270$ even though H7 has reached its
+full target. At an illustrative one-sided level of 0.008, the cumulative
+H8 spend is `r sprintf("%.6f", gsDesign::sfLDOF(.008, demo$time[2, "H8"])$spend)`.
+The actual graph level depends on the intersection. NI and superiority
+in All use the same deaths within each comparison.
 
 ## How does the graph enter closed testing?
 
@@ -254,75 +429,133 @@ We compare two ways to spend the **same graph weights**.
   Within each block we use WPGSD [@anderson2022unified] to account for
   correlation. H9 and H13 each retain their own separate allocation.
 
-The four block levels sum to 0.025 in each intersection. If the local
-normal models and information times hold, the union bound across
-blocks controls the intersection error without specifying a PFS–OS
-correlation or a joint NI and superiority model. A claim requires
+The four block allocations sum to 0.025 in each intersection. The
+union bound across blocks requires a valid test within each block.
+The normal approximation uses the observed count ratios as information
+fractions. Error control under the random stopping rule would need
+validation under global and partial null scenarios. A claim requires
 rejection of **all 8,192** intersections containing it. Once an
 intersection crosses at interim it stays rejected.
 
 <details>
 <summary>Compute both sets of boundaries using wpgsd and the graph weights</summary>
 
-We use `find_astar()` to solve for the common multiplier of the
-within-block shares. At the final OS look the calculation includes
-the earlier boundaries. Zero denotes an inactive test and `NA` a node
-outside the intersection. Reusing calculations for identical weights
-avoids repeating thousands of numerical integrations.
+For each intersection, first compute separate OS boundaries using
+`gsDesign::sfLDOF()` at that test's local alpha and spending fractions.
+`gsDesign::gsBound1()` converts incremental spending into nominal
+cutoffs using the actual event counts. Weighted Bonferroni uses these
+cutoffs directly.
+
+For WPGSD, we calibrate a common multiplier of the separate
+limits within the OS superiority block at each look. Its target is the
+sum of cumulative spends for the active tests in that block. The final
+calibration includes the adjusted interim limits. This is the separate
+spending approach (type 3). We integrate the small single-look blocks
+directly with `mvtnorm` and use `find_xi()` for the two-look calculation.
+NI remains separate. Zero denotes an inactive test and `NA` a nonmember.
 
 ```{r boundaries}
-# Calibrate one set of positive weights at one or two looks.
-local_limits <- function(v, corr, os) {
-  level <- alpha * sum(v)
-  share <- v / sum(v)
-  n <- length(v)
-  solve_limit <- function(target, sigma, prior = NULL) {
-    if (is.null(prior) && n == 1) return(target)
-    f <- function(x) find_astar(target, prior, x, share, sigma, abseps = 1e-7)
-    share * uniroot(f, c(0, target / max(share)), tol = 1e-8)$root
-  }
-  if (!os) return(rbind(solve_limit(level, corr), rep(0, n)))
-  first <- solve_limit(level * info[1]^3, corr[1:n, 1:n, drop = FALSE])
-  rbind(first, solve_limit(level, corr, first))
+# The reference boundaries spend separately for each test. Use the
+# actual deaths for the correlation across looks, even if spending is capped.
+os_limit <- function(level, time, n) {
+  spending <- gsDesign::sfLDOF(level, time)$spend
+  b <- gsDesign::gsBound1(theta = 0, I = n, a = rep(-Inf, 2),
+                          probhi = diff(c(0, spending)))
+  stopifnot(b$error == 0)
+  pnorm(-b$b)
 }
 
-# Intersections with identical weights in a block use the same cutoffs.
-block_limits <- function(j, corr, os) {
-  v <- weights[, j, drop = FALSE]
-  key <- apply(v, 1, paste, collapse = "/")
-  rows <- which(!duplicated(key))
-  ans <- matrix(0, 2 * length(rows), length(j))
-  for (i in seq_along(rows)) {
-    a <- which(v[rows[i], ] > 0)
-    if (!length(a)) next
-    index <- if (os) c(a, a + length(j)) else a
-    ans[c(2 * i - 1, 2 * i), a] <- local_limits(
-      v[rows[i], a], corr[index, index, drop = FALSE], os
-    )
-  }
-  # Return all interim rows followed by all final rows.
-  index <- match(key, key[rows])
-  ans[c(2 * index - 1, 2 * index), , drop = FALSE]
+# Retain R_same for independent stage increments. The final Z for each
+# comparison combines its two increments with its own information weights.
+os_corr <- function(x) {
+  n <- x$actual[, ids[sup]]
+  r <- sqrt(n[1, ] / n[2, ])
+  u <- sqrt(1 - r^2)
+  cross <- sweep(R_same, 2, r, "*")
+  rbind(cbind(R_same, cross),
+        cbind(t(cross), R_same * (outer(r, r) + outer(u, u))))
 }
-calibrate <- function(parametric) {
-  limits <- matrix(0, 2 * nrow(weights), 14, dimnames = list(NULL, ids))
-  if (parametric) {
-    limits[, pfs_id] <- block_limits(pfs_id, R_same, FALSE)
-    limits[, sup] <- block_limits(sup, R_os, TRUE)
-  } else {
-    limits[seq_len(nrow(weights)), pfs_id] <- alpha * weights[, pfs_id]
+
+# A common multiplier inflates the reference limits to use the block's
+# cumulative spending, including the probability spent at the first look.
+inflate <- function(base, total, corr, previous = NULL) {
+  if (length(base) == 1L) return(base)
+  f <- function(x) {
+    if (x == 0 && is.null(previous)) return(-total)
+    if (is.null(previous) && length(base) <= 3L) {
+      z <- qnorm(x * base, lower.tail = FALSE)
+      return(1 - total - as.numeric(mvtnorm::pmvnorm(
+        upper = z, corr = corr, algorithm = mvtnorm::TVPACK()
+      )))
+    }
+    find_xi(total, previous, base, x, corr, abseps = 1e-7)
   }
-  individual <- if (parametric) ni else os_id
-  for (j in individual) {
-    limits[, j] <- block_limits(j, R_time, TRUE)
+  base * uniroot(f, c(0, total / max(base)), tol = 1e-7)$root
+}
+patterns <- function(j) {
+  key <- apply(weights[, j, drop = FALSE], 1, paste, collapse = "/")
+  rows <- which(!duplicated(key))
+  list(rows = rows, index = match(key, key[rows]))
+}
+pfs_blocks <- patterns(pfs_id)
+os_blocks <- patterns(sup)
+set.seed(57)
+pfs_bonf <- alpha * weights[, pfs_id]
+pfs_wp <- pfs_bonf[pfs_blocks$rows, ]
+for (i in seq_len(nrow(pfs_wp))) {
+  a <- which(pfs_wp[i, ] > 0)
+  if (length(a) > 1) {
+    pfs_wp[i, a] <- inflate(pfs_wp[i, a], sum(pfs_wp[i, a]), R_same[a, a])
   }
+}
+pfs_wp <- pfs_wp[pfs_blocks$index, ]
+
+# Compute the two limits only once for each distinct local level and test.
+os_reference <- function(x) {
+  first <- last <- budget <- matrix(0, nrow(weights), 14, dimnames = list(NULL, ids))
+  for (j in os_id) {
+    level <- alpha * weights[, j]
+    levels <- unique(level[level > 0])
+    h <- ids[j]
+    values <- vapply(levels, function(a) {
+      c(os_limit(a, x$time[, h], x$actual[, h]), gsDesign::sfLDOF(a, x$time[2, h])$spend)
+    }, numeric(3))
+    idx <- match(level, levels)
+    active <- !is.na(idx)
+    first[active, j] <- values[1, idx[active]]
+    last[active, j] <- values[2, idx[active]]
+    budget[active, j] <- values[3, idx[active]]
+  }
+  list(first = first, last = last, budget = budget)
+}
+
+# Calibrate all distinct OS blocks for the observed cohort.
+os_adjust <- function(ref, corr) {
+  first <- ref$first[os_blocks$rows, sup]
+  last <- ref$last[os_blocks$rows, sup]
+  total1 <- rowSums(first)
+  total2 <- rowSums(ref$budget[os_blocks$rows, sup])
+  rows <- which(rowSums(first > 0) > 1)
+  for (i in rows) {
+    a <- which(first[i, ] > 0)
+    both <- c(a, a + length(sup))
+    first[i, a] <- inflate(first[i, a], total1[i], corr[a, a])
+    last[i, a] <- inflate(last[i, a], total2[i], corr[both, both], first[i, a])
+  }
+  ref$first[, sup] <- first[os_blocks$index, ]
+  ref$last[, sup] <- last[os_blocks$index, ]
+  ref
+}
+as_bounds <- function(ref, pfs_limits) {
+  ref$first[, pfs_id] <- pfs_limits
+  limits <- rbind(ref$first, ref$last)
   limits[!rbind(member, member)] <- NA_real_
   data.frame(Analysis = rep(1:2, each = nrow(weights)),
              Hypotheses = rep(sets, 2), limits, stringsAsFactors = FALSE)
 }
-set.seed(57)
-bonferroni <- calibrate(FALSE)
-parametric <- calibrate(TRUE)
+reference <- os_reference(demo)
+bonferroni <- as_bounds(reference, pfs_bonf)
+parametric <- as_bounds(os_adjust(reference, os_corr(demo)), pfs_wp)
 ```
 
 </details>
@@ -331,7 +564,7 @@ parametric <- calibrate(TRUE)
 
 Consider the intersection of H1, H6, H7, H12 and H13. The only active
 OS superiority tests in it are H7 (A in High) and H12 (B in Positive).
-Their planned correlation is $\sqrt{0.25/0.60}/3$, about 0.215.
+Their planned correlation is $\sqrt{0.35/0.60}/3$, about 0.255.
 Each method assigns 0.008 to H7 and 0.006 to H12 before adjusting for
 the two looks. Accounting for the overlap in their rejection regions
 allows slightly larger nominal cutoffs for the same joint level.
@@ -350,96 +583,6 @@ knitr::kable(limits[c(1, 3, 2, 4), ], row.names = FALSE, digits = 5,
 This is one of the 8,192 intersections required for H7. Below we
 check them all. We set a seed for multivariate normal integration.
 The last digits can vary slightly across platforms.
-
-## How are the data generated?
-
-We chose simulation seed **60528** to put the final H7 p-value between
-the two methods’ cutoffs while keeping H8 above its boundary. All
-p-values come from the same participants, with no manual changes.
-
-The fictional cohort has 1,200 participants. Enrollment proceeds
-at 80 participants per month on average. The control median time to
-death is 14 months. The monthly dropout hazard is 0.002 in every cell.
-The table gives the invented hazard ratios for A and B relative to
-control for both death and latent progression.
-
-```{r hypothetical-effects}
-hr <- data.frame(
-  stratum = strata, A = c(.52, .78, 1.05), B = c(.65, .73, .82), control = 1
-)
-knitr::kable(hr, col.names = c("Stratum", "A", "B", "Control"),
-             digits = 2, caption = "Simulation inputs for the fictional regimens")
-```
-
-We use `simtrial` for enrollment, treatment allocation, death,
-progression and dropout. Conditional on arm and stratum, the latent
-progression and death times are independent exponentials. The progression
-hazard is 1.25 times the death hazard. PFS ends at the earlier of death
-and progression. Each participant keeps the same enrollment, death and
-dropout times across endpoints. This simple model makes PFS and OS
-dependent. The example
-uses `simtrial` 1.1.0 and passes the planned 1/2 ratio explicitly to the
-counting-process method for each logrank test.
-
-<details>
-<summary>Reproduce the synthetic cohort and common calendar cuts</summary>
-
-```{r simulate}
-rates <- data.frame(
-  stratum = rep(strata, 3), treatment = rep(arms, each = 3),
-  period = 1, duration = 100,
-  rate = log(2) / 14 * unlist(hr[arms], use.names = FALSE)
-)
-set.seed(60528)
-cohort <- simtrial::sim_pw_surv(
-  n = 1200, block = rep(arms, allocation),
-  stratum = data.frame(stratum = strata, p = prevalence),
-  enroll_rate = data.frame(duration = 15, rate = 80),
-  fail_rate = rates, dropout_rate = transform(rates, rate = .002)
-)
-progression <- numeric(nrow(cohort))
-for (j in seq_len(nrow(rates))) {
-  use <- cohort$stratum == rates$stratum[j] & cohort$treatment == rates$treatment[j]
-  progression[use] <- simtrial::rpwexp(
-    n = sum(use), fail_rate = data.frame(duration = 100, rate = 1.25 * rates$rate[j])
-  )
-}
-pfs <- cohort
-pfs$fail_time <- pmin(progression, cohort$fail_time)
-pfs$cte <- pfs$enroll_time + pmin(pfs$fail_time, pfs$dropout_time)
-pfs$fail <- as.integer(pfs$fail_time <= pfs$dropout_time)
-
-dates <- vapply(events, function(d) {
-  simtrial::get_cut_date_by_event(cohort, event = d)
-}, numeric(1))
-os_cuts <- lapply(dates, function(month) simtrial::cut_data_by_date(cohort, month))
-pfs_cut <- simtrial::cut_data_by_date(pfs, dates[1])
-```
-
-</details>
-
-```{r check-cuts, include=FALSE}
-stopifnot(
-  all(pfs$fail_time <= cohort$fail_time), all(pfs$cte <= cohort$cte),
-  all(progression > 0), nrow(pfs_cut) == nrow(os_cuts[[1]]),
-  identical(pfs_cut$treatment, os_cuts[[1]]$treatment),
-  identical(pfs_cut$stratum, os_cuts[[1]]$stratum),
-  all(pfs_cut$event >= os_cuts[[1]]$event),
-  all(vapply(os_cuts, function(x) sum(x$event), numeric(1)) == events)
-)
-```
-
-```{r events, echo=FALSE}
-knitr::kable(data.frame(
-  Look = c("Interim", "Final"), Month = round(dates, 1),
-  Enrolled = vapply(os_cuts, nrow, integer(1)),
-  PFS = c(sum(pfs_cut$event), "No analysis"), Deaths = events
-), caption = "Simulated event counts across all arms at each cutoff")
-```
-
-At the interim date the PFS count includes deaths before progression.
-Adding the death count again would double-count some patients.
-There is no final PFS dataset in this analysis.
 
 ## Which hypotheses are rejected?
 
@@ -485,14 +628,9 @@ names(obs) <- c("Analysis", ids)
 
 </details>
 
-```{r nominal-table, echo=FALSE}
-show_p <- function(x) format.pval(x, digits = 5, eps = 1e-6)
-p_table <- data.frame(hyp, Interim = show_p(interim),
-                      Final = c(rep("—", 6), show_p(final)))
-knitr::kable(p_table, row.names = FALSE,
-  col.names = c("ID", "Arm", "Endpoint", "Population", "Claim", "Interim", "Final"),
-  caption = "Simulated one-sided p-values. A dash indicates no scheduled analysis.")
-```
+The [interim](#interim-analysis) and [final](#final-os-analysis)
+tables below show these nominal p-values alongside the adjustments for
+repeated looks and multiple hypotheses.
 
 `closed_test()` expects a rectangular table. The six final PFS entries
 are inert placeholders of 1 with zero boundaries. We keep each PFS
@@ -624,7 +762,7 @@ between the two cutoffs. Of 8,192 intersections containing H7,
 final H7 test under each method. Weighted Bonferroni misses
 `r format(comparison[1, "missed"], big.mark = ",")` of them. Blockwise
 WPGSD passes all of them. The H1, H6, H7, H12, H13 intersection shown
-earlier is one of the most restrictive for WPGSD.
+earlier has a slightly higher cutoff than the most restrictive one for WPGSD.
 
 An intersection can succeed through a node that never earns its own
 claim. For example, in the H1, H7, H13 intersection, H13 has a final
@@ -634,7 +772,13 @@ so this intersection places no further constraint on H7. H13 still
 fails other intersections.
 
 ```{r verify, include=FALSE}
+# The cross-look correlations reflect uncapped event counts.
+actual_corr <- os_corr(demo)
 stopifnot(
+  min(eigen(actual_corr, symmetric = TRUE, only.values = TRUE)$values) > 0,
+  max(abs(diag(actual_corr[1:6, 7:12])^2 -
+          demo$actual[1, ids[sup]] / demo$actual[2, ids[sup]])) < 1e-12,
+  all(demo$time == sweep(pmin(demo$actual, demo_targets), 2, demo_targets[2, ], "/")),
   identical(names(initial)[initial > 0], c("H1", "H4", "H6", "H7", "H11", "H13")),
   max(abs(weights[sets == paste(ids, collapse = ", "), ] - w)) < 1e-12,
   all(m[cbind(7:9, 8:10)] == 1),
@@ -669,20 +813,285 @@ the boundary can affect a claim. Estimating the power gain requires
 repeated simulations under plausible alternatives, alongside checks
 of familywise error under global and partial nulls.
 
+## Sequential and adjusted p-values
+
+For H7, accounting for correlation moves the adjusted p-value across
+the one-sided familywise threshold of **0.025**. The tables show how
+the same data lead to different decisions under the two methods.
+
+Following @zhao2025adjusted, read the columns from left to right.
+
+- **Nominal** uses the data at the indicated look alone.
+- **Sequential** is the smallest level at which that hypothesis, tested
+  on its own, would have crossed by this look. It accounts for repeated
+  testing. Each PFS hypothesis has only one look, so its sequential and
+  nominal p-values agree.
+- **Adjusted** also accounts for the other hypotheses. For each method,
+  find the smallest family level that would reject each intersection
+  by this look. The largest of these levels over the 8,192 intersections
+  containing a given hypothesis is its adjusted sequential p-value.
+
+Compare the two **adjusted** columns with 0.025. Bold entries in
+the tables indicate rejection. All decisions use unrounded values.
+
+<details>
+<summary>Calculate sequential p-values and apply closure to both methods</summary>
+
+The [Adjusted Sequential p-values vignette](adj-seq-p.html) illustrates
+`adjusted_seq_p()` with a single family of correlated tests. Here we
+invert the four blocks of the local test defined above. At each candidate
+family level we retain the graph weights, recompute `sfLDOF()` spending
+at the capped fractions and use actual death counts for correlations.
+For example, the final spending fraction for H8 remains 269/270.
+
+An intersection crosses as soon as any block crosses. Its sequential
+p-value is therefore the minimum of the four block p-values. We reuse
+calculations across intersections with identical block weights.
+For weighted Bonferroni, divide each individual sequential p-value
+by its positive weight and take the minimum, ignoring zero weights.
+We cap p-values at 1.
+
+```{r sequential-inversion}
+observed <- as.matrix(obs[, ids])
+corr_os <- os_corr(demo)
+
+# No nominal cutoff can exceed the family level. Start below the smallest
+# observed p-value and stop at an earlier crossing or at 1.
+invert <- function(f, lower, upper = 1) {
+  hi <- f(upper)
+  if (hi >= 0) return(upper)
+  uniroot(f, c(lower, upper), f.upper = hi, tol = 1e-8)$root
+}
+
+# Return both sequential p-values for a single OS test or a superiority block.
+os_seq <- function(j, weight = 1) {
+  h <- ids[j]
+  a <- match(j, sup)
+  prior <- function(base) {
+    if (length(j) == 1) return(base)
+    inflate(base, sum(base), corr_os[a, a])
+  }
+  interim_gap <- function(level) {
+    base <- vapply(seq_along(j), function(i) {
+      gsDesign::sfLDOF(level * weight[i], demo$time[1, h[i]])$spend
+    }, numeric(1))
+    min(observed[1, j] - prior(base))
+  }
+  first <- invert(interim_gap, min(observed[1, j]) / 2)
+
+  final_gap <- function(level) {
+    ref <- vapply(seq_along(j), function(i) {
+      local <- level * weight[i]
+      time <- demo$time[, h[i]]
+      c(os_limit(local, time, demo$actual[, h[i]]),
+        gsDesign::sfLDOF(local, time[2])$spend)
+    }, numeric(3))
+    if (length(j) == 1) return(observed[2, j] - ref[2, 1])
+
+    # Evaluate the calibration equation at the multiplier needed to cross.
+    # A positive value means that crossing would exceed the block budget.
+    ratio <- min(observed[2, j] / ref[2, ])
+    both <- c(a, a + length(sup))
+    set.seed(57)  # Common integration draws as the candidate level changes.
+    find_xi(sum(ref[3, ]), prior(ref[1, ]), ref[2, ], ratio,
+            corr_os[both, both], abseps = 1e-7)
+  }
+  # An interim crossing still counts at final.
+  c(first, invert(final_gap, min(observed[, j]) / 2, first))
+}
+
+# PFS contributes its single observation to both cumulative intersection tests.
+sequential <- observed
+sequential[2, pfs_id] <- sequential[1, pfs_id]
+sequential[, os_id] <- vapply(os_id, os_seq, numeric(2))
+
+# Weighted Bonferroni and the two separate NI tests.
+weighted_p <- function(j, k) {
+  ratios <- sweep(weights[, j, drop = FALSE], 2, sequential[k, j],
+                  function(w, p) p / w)
+  # Ignore tests with no allocation.
+  ratios[weights[, j] == 0] <- 1
+  pmin(1, do.call(pmin, as.data.frame(ratios)))
+}
+
+# Each distinct pattern of positive weights needs only one inversion.
+block_p <- function(nodes, patterns) {
+  values <- vapply(patterns$rows, function(i) {
+    a <- which(weights[i, nodes] > 0)
+    j <- nodes[a]
+    w <- weights[i, j]
+    if (!length(j)) return(c(1, 1))
+    if (length(j) == 1) return(pmin(1, sequential[, j] / w))
+    if (identical(nodes, sup)) return(os_seq(j, w))
+
+    # PFS has one look. Invert the common multiplier by integrating once.
+    cutoffs <- w * min(observed[1, j] / w)
+    if (max(cutoffs) >= 1) return(c(1, 1))
+    prob <- mvtnorm::pmvnorm(upper = qnorm(cutoffs, lower.tail = FALSE),
+                            corr = R_same[a, a], algorithm = mvtnorm::TVPACK())
+    rep(min(1, (1 - as.numeric(prob)) / sum(w)), 2)
+  }, numeric(2))
+  values[, patterns$index]
+}
+pfs_local <- block_p(pfs_id, pfs_blocks)
+os_local <- block_p(sup, os_blocks)
+local_p <- lapply(1:2, function(k) {
+  list(bonferroni = weighted_p(seq_along(ids), k),
+       wpgsd = pmin(pfs_local[k, ], os_local[k, ], weighted_p(ni, k)))
+})
+
+# Take the maximum over all intersections containing each hypothesis.
+# Choose a shortest limiting intersection when several attain that maximum.
+sizes <- rowSums(member)
+close_p <- function(local, j) {
+  index <- vapply(j, function(h) {
+    rows <- which(member[, h])
+    tied <- rows[local[rows] == max(local[rows])]
+    tied[which.min(sizes[tied])]
+  }, integer(1))
+  data.frame(p = local[index], limiting = sets[index])
+}
+inference <- function(k, j) {
+  wb <- close_p(local_p[[k]]$bonferroni, j)
+  pw <- close_p(local_p[[k]]$wpgsd, j)
+  data.frame(id = ids[j], nominal = observed[k, j], sequential = sequential[k, j],
+             bonferroni = wb$p, wpgsd = pw$p,
+             limit_bonf = wb$limiting, limit_wp = pw$limiting, row.names = ids[j],
+             stringsAsFactors = FALSE)
+}
+ia_p <- inference(1, seq_along(ids))
+fa_p <- inference(2, os_id)
+```
+
+</details>
+
+```{r check-inference, include=FALSE}
+# Compare each local p-value with its corresponding boundary test at 0.025.
+verify_p <- function(bounds, method) {
+  crossed <- rep(FALSE, nrow(member))
+  for (k in 1:2) {
+    b <- bounds[bounds$Analysis == k, ]
+    stopifnot(identical(b$Hypotheses, sets))
+    limits <- as.matrix(b[ids])
+    hit <- sweep(limits, 2, observed[k, ], ">=") & limits > 0
+    crossed <- crossed | (rowSums(hit, na.rm = TRUE) > 0)
+    stopifnot(all(crossed == (local_p[[k]][[method]] <= alpha)))
+  }
+}
+verify_p(bonferroni, "bonferroni")
+verify_p(parametric, "wpgsd")
+for (k in 1:2) {
+  tab <- if (k == 1) ia_p else fa_p
+  stopifnot(
+    all(is.finite(as.matrix(tab[, 2:5]))),
+    all(as.matrix(tab[, 2:5]) >= 0 & as.matrix(tab[, 2:5]) <= 1),
+    all((tab$bonferroni <= alpha) == (unlist(bonf[k, tab$id]) == "Success")),
+    all((tab$wpgsd <= alpha) == (unlist(wp[k, tab$id]) == "Success"))
+  )
+}
+stopifnot(
+  identical(ia_p$id, ids), identical(fa_p$id, ids[os_id]),
+  all(ia_p$sequential[pfs_id] == ia_p$nominal[pfs_id]),
+  all(fa_p$sequential <= ia_p$sequential[os_id]),
+  all(fa_p$bonferroni <= ia_p$bonferroni[os_id]),
+  all(fa_p$wpgsd <= ia_p$wpgsd[os_id]),
+  fa_p["H7", "wpgsd"] < alpha, fa_p["H7", "bonferroni"] > alpha,
+  fa_p["H8", "wpgsd"] > alpha, fa_p["H9", "wpgsd"] == fa_p["H8", "wpgsd"]
+)
+```
+
+```{r inference-tables, include=FALSE}
+fmt_p <- function(x) sprintf("%.5f", x)
+mark_p <- function(x) ifelse(x <= alpha, paste0("**", fmt_p(x), "**"), fmt_p(x))
+p_table <- function(tab, caption) {
+  labels <- hyp[match(tab$id, ids), ]
+  test <- paste(labels$arm, labels$endpoint, labels$population)
+  test[labels$claim == "NI"] <- paste(test[labels$claim == "NI"], "(NI)")
+  knitr::kable(data.frame(
+    tab$id, test, fmt_p(tab$nominal), fmt_p(tab$sequential),
+    mark_p(tab$bonferroni), mark_p(tab$wpgsd)
+  ), format = "pipe", align = "llrrrr", row.names = FALSE,
+     col.names = c("ID", "Test", "Nominal", "Sequential", "Adj. Bonferroni", "Adj. WPGSD"),
+     caption = caption)
+}
+limiting_table <- function(tab, caption) {
+  knitr::kable(tab[c("id", "limit_bonf", "limit_wp")], row.names = FALSE,
+               col.names = c("ID", "Weighted Bonferroni", "Blockwise WPGSD"),
+               caption = caption)
+}
+```
+
+### Interim analysis
+
+All 14 adjusted p-values exceed 0.025 under both methods. The PFS
+decisions are now final. The interim PFS results still contribute to
+intersection tests for OS.
+
+```{r interim-p-values, echo=FALSE}
+p_table(ia_p, "Interim one-sided p-values for the six PFS and eight OS hypotheses")
+```
+
+<details>
+<summary>Show one limiting intersection per hypothesis and method at interim</summary>
+
+Each listed intersection attains the maximum used for adjustment.
+When several tie, the table shows one with the fewest members.
+
+```{r interim-limiting, echo=FALSE}
+limiting_table(ia_p, "Limiting intersections at interim")
+```
+
+</details>
+
+### Final OS analysis
+
+H7 has a sequential p-value of `r fmt_p(fa_p["H7", "sequential"])`.
+After adjustment, weighted Bonferroni gives `r fmt_p(fa_p["H7", "bonferroni"])`
+and blockwise WPGSD gives **`r fmt_p(fa_p["H7", "wpgsd"])`**. Only
+blockwise WPGSD rejects H7.
+
+```{r final-p-values, echo=FALSE}
+p_table(fa_p, "Final one-sided OS p-values using both looks for sequential inference")
+```
+
+**Why does H9 miss despite its small nominal p-value?** H8 must
+pass its weight to H9 before regimen A can claim noninferiority in All.
+H8 and H9 have the same adjusted p-value under each method. Under
+blockwise WPGSD, adding H9 to the limiting intersection for H8 leaves
+H9 with zero weight and the local test unchanged.
+
+<details>
+<summary>Show one limiting intersection per hypothesis and method at final</summary>
+
+```{r final-limiting, echo=FALSE}
+limiting_table(fa_p, "Limiting intersections at the final OS analysis")
+```
+
+</details>
+
+The adjusted p-values reproduce the boundary decisions for every scheduled
+test. The checks also compare all 16,383 local decisions at both looks
+under each method.
+
 ## How many participants for OS?
 
-**Plan for 4,080 participants** if the objective is to have a good
-chance of crossing all three OS superiority boundaries. With 80 new
-participants per month, that is 51 months of enrollment and 12 more
-months of follow-up. For 90% power on **each** test considered
-separately, 3,840 participants suffice on the monthly grid below.
+**Plan for 2,960 participants** to give H7, H8 and H10 at least 90%
+power each at a one-sided level of 0.008. At 80 participants per month
+this takes 37 months of enrollment and 12 more months of follow-up.
+The comparison in All (H10) determines the sample size. Plan the interim
+at **1,235 pooled deaths**. The final cut needs at least **2,058 pooled
+deaths** and one comparison meeting both subgroup targets.
+
+With 35% High and 25% Middle, the Positive population still accounts
+for 60% of enrollment. Increasing High from 25% to 35% raises the
+share of participants contributing to H7 from 18.75% to 26.25%.
+The larger High population makes the H7 requirement easier to meet.
 
 This prospective example keeps the graph, population proportions and
 1:1:2 allocation. It replaces the illustrative 1,200-person cohort,
 its hazard ratios and the 360/600-death schedule. Both experimental
-arms now have the same effects. One shared control serves both arms.
-In the larger design, A and B each enroll 1,020 participants and
-control enrolls 2,040.
+arms now have the same effects. A and B each enroll 740 participants
+and share 1,480 controls.
 
 ### Which OS effects can coexist?
 
@@ -699,15 +1108,14 @@ the change in hazards.
 library(gsDesign2)
 per_month <- 80
 follow_up <- 12
-fraction <- c(High = .25, Middle = .35, Low = .40)
-groups <- list(H7 = "High", H8 = c("High", "Middle"), H10 = names(fraction))
+fraction <- setNames(prevalence, strata)
+groups <- setNames(populations, c("H7", "H8", "H10"))
 os_rate <- log(2) / 14
 pfs_rate <- 2.25 * os_rate
 loss <- .002
 pair_ratio <- 1/2
 local_alpha <- .008
-spend <- list(sf = gsDesign::sfPower, param = 3, total_spend = local_alpha,
-              timing = c(.6, 1))
+spend <- list(sf = gsDesign::sfLDOF, param = 1, total_spend = local_alpha)
 enrollment <- function(g, months, rate) {
   define_enroll_rate(stratum = g, duration = months, rate = rate * fraction[g])
 }
@@ -748,6 +1156,8 @@ instantaneous hazard ratio of a pooled survival curve.
 
 ```{r power-design}
 ahr_test <- function(er, fr, times, size = FALSE) {
+  expected <- ahr(er, fr, total_duration = times, ratio = pair_ratio)$event
+  spend$timing <- expected / expected[2]
   args <- list(
     enroll_rate = er, fail_rate = fr, ratio = pair_ratio,
     analysis_time = times, info_scale = "h1_info", upar = spend, test_lower = FALSE,
@@ -811,8 +1221,15 @@ joint_power <- function(plan) {
   stopifnot(max(abs(1 - one - os_power(plan))) < 1e-5)
   1 - sum(one) + sum(combn(3, 2, miss)) - miss(1:3)
 }
-candidates <- lapply(47:51, plan)
-main <- candidates[[length(candidates)]]
+# Size for the least powerful stand-alone test at a fixed accrual rate.
+margin <- function(n) min(os_power(plan(n / per_month))) - .90
+n_target <- uniroot(margin, c(2400, 4000), tol = .001)$root
+n_block <- 4 * ceiling(n_target / 4)
+months <- ceiling(n_block / per_month)
+grid <- sort(unique(c(months - 1, n_block / per_month, months, 37.5, 42, 47.5)))
+candidates <- lapply(grid, plan)
+selected <- match(months, grid)
+main <- candidates[[selected]]
 details <- pw_info(enrollment(groups$H10, main$months, .75 * per_month), main$fr,
                    total_duration = main$times[2], ratio = pair_ratio)
 by_period <- function(dat) exp(weighted.mean(log(dat$hr), dat$event))
@@ -833,7 +1250,7 @@ knitr::kable(data.frame(
   Stratum = names(fraction), Share = sprintf("%.0f%%", 100 * fraction),
   Early = main$fr$hr[c(1, 3, 5)], Late = main$fr$hr[c(2, 4, 6)]
 ), digits = 4, col.names = c("Stratum", "Share", "HR through month 6", "HR after month 6"),
-   caption = "OS hazard ratios versus control for both A and B in the 4,080-person design")
+   caption = "OS hazard ratios versus control for both A and B in the 2,960-person design")
 ```
 
 For All, the early AHR is **`r sprintf("%.3f", early)`**, followed by
@@ -844,7 +1261,10 @@ OS is 14 months and the independent dropout hazard is 0.002 per month.
 ### How does individual power compare with joint power?
 
 Use one-sided alpha 0.008 for **each stand-alone sizing calculation**,
-cubic spending at 60% and 100%, and no futility boundary.
+Lan–DeMets O'Brien–Fleming spending and no futility boundary.
+Each comparison uses its own expected event fractions at the two
+planned dates. The asymptotic calculation assumes the planned events
+are observed. The simulation below uses actual counts and dates.
 [`gs_design_ahr()`](https://merck.github.io/gsDesign2/reference/gs_design_ahr.html)
 sizes each test for 90% power at common calendar cuts.
 [`gs_power_ahr()`](https://merck.github.io/gsDesign2/reference/gs_power_ahr.html)
@@ -853,11 +1273,15 @@ throughout, so both calculations use the same alternative information.
 We check each marginal power against a separate bivariate normal calculation.
 
 An experimental arm and control together comprise 75% of all
-participants. For example, only $0.75 \times 0.25 = 18.75\%$ of
-enrollment contributes to H7. Divide each pair's required enrollment
-by its corresponding fraction and round the total up to a block of four.
-The table holds the 51-month accrual window and analysis times fixed
-while varying the enrollment rate for each sizing calculation.
+participants. For H7, $0.75 \times 0.35 = 26.25\%$ of enrollment
+contributes to the comparison. Divide the required comparison size
+by that share and round the total up to a block of four. We use the
+corresponding shares of 45% for H8 and 75% for H10.
+
+The table holds the 37-month accrual window and both analysis dates
+fixed while varying the enrollment rate. Counts refer to regimen A
+and control in the indicated population, except for total enrollment.
+The populations overlap, so the deaths cannot be added across rows.
 
 ```{r power-size-table, echo=FALSE}
 last_value <- function(x, column) {
@@ -866,17 +1290,25 @@ last_value <- function(x, column) {
 knitr::kable(data.frame(
   Test = names(groups), Population = names(populations),
   AHR = last_value(main$powers, "ahr"),
+  Pair = ceiling(last_value(main$designs, "n")),
   Events = ceiling(last_value(main$designs, "event")),
   N = requirements(main),
   Planned = round(last_value(main$powers, "event"))
 ), digits = 3, row.names = FALSE,
-   col.names = c("Test", "Population", "AHR", "Deaths for 90%", "Total N for 90%", "Planned deaths"),
-   caption = "H7 drives sample size. Deaths count A and control in the indicated population.")
+   col.names = c("Test", "Population", "AHR", "Pair N for 90%", "Deaths for 90%",
+                 "Total N for 90%", "Planned deaths"),
+   caption = "OS requirements at the selected analysis dates. H10 requires the largest total enrollment.")
 ```
 
-To compare designs at **80 participants per month**, vary the accrual
-duration. For each row, target the expected number of pooled deaths
-12 months after accrual ends. The interim targets 60% of that count.
+At **80 participants per month**, reducing enrollment also shortens
+the accrual window. We recalculate the interim and final dates for
+each sample size. With randomization in blocks of four, the minimum
+enrollment for at least 90% power per test is
+**`r format(n_block, big.mark = ",")` participants**. Rounding up to a
+whole month gives **`r format(main$n, big.mark = ",")` participants**.
+
+The minimum pooled target is the expected number of deaths 12 months
+after accrual ends. The interim targets 60% of that count.
 The pooled calculation uses a 1:1 ratio of combined experimental arms to
 control. Each treatment comparison uses 1:2. The actual information
 fractions can differ slightly by population.
@@ -898,8 +1330,11 @@ inclusion-exclusion over the three failure events.
 
 The **lower bound** subtracts the sum of the three marginal miss
 probabilities from one. It requires no correlation assumption across
-tests, given the marginal power model. At 4,000 participants the joint
-estimate exceeds 90%. At 4,080 even the lower bound exceeds 90%.
+tests, given the marginal power model. At the selected sample size
+the estimated probability of all three successes is
+**`r as_percent(power_table$Joint[selected])`**. We size for 90% power
+on each test separately. Requiring 90% joint power would need a
+larger trial.
 
 These probabilities concern three stand-alone tests. In the graph,
 H7 starts at 0.008, H8 begins at zero and H10 also needs H9 to establish
@@ -908,10 +1343,34 @@ change the procedure. We evaluate that sequence separately below.
 
 ### What happens to PFS at the interim?
 
-In the 4,080-person design the **one PFS analysis** occurs with
-`r main$events[1]` pooled deaths at about month
-`r sprintf("%.1f", main$times[1])`. Only OS is updated at
-`r main$events[2]` deaths, expected at month `r main$times[2]`.
+The **one PFS analysis** is at
+`r format(main$events[1], big.mark = ",")` pooled deaths, expected at
+month `r sprintf("%.1f", main$times[1])`. Only OS is updated at final.
+The planned month is `r main$times[2]`. If neither regimen has met
+both subgroup targets by the pooled milestone, follow-up continues.
+
+```{r pair-targets}
+# Planned cumulative pair counts at the common calendar dates.
+planned_pair <- round(vapply(main$powers, function(x) x$analysis$event, numeric(2)))
+targets <- planned_pair[, rep(c(1, 2, 3, 3), 2)]
+colnames(targets) <- ids[os_id]
+```
+
+```{r planned-events, echo=FALSE}
+knitr::kable(data.frame(
+  Population = names(populations), Interim = planned_pair[1, ], Final = planned_pair[2, ],
+  Fraction = planned_pair[1, ] / planned_pair[2, ]
+), digits = 4, row.names = FALSE,
+   col.names = c("Population", "Interim deaths", "Final deaths", "Interim spending fraction"),
+   caption = "Planned OS deaths within each treatment comparison, including its controls")
+```
+
+For each regimen the High and Positive milestones are
+**`r planned_pair[2, "H7"]` and `r planned_pair[2, "H8"]` deaths**.
+These are expected counts under the selected design, rounded to whole
+deaths. They exceed the minimum counts for 90% power. The All count
+sets the denominator for spending in that comparison. The pooled
+target counts each participant just once.
 
 For both regimens in every stratum, the PFS HR is **0.80 for four
 months and 0.60 thereafter**. The control PFS hazard remains 2.25
@@ -969,19 +1428,19 @@ draw_trial <- function(design) {
   stopifnot(all(pfs$fail_time <= os$fail_time))
   pfs$cte <- pfs$enroll_time + pmin(pfs$fail_time, pfs$dropout_time)
   pfs$fail <- as.integer(pfs$fail_time <= pfs$dropout_time)
-  cuts <- vapply(design$events, function(e) simtrial::get_cut_date_by_event(os, e), numeric(1))
-  stopifnot(all(is.finite(cuts)), cuts[1] < cuts[2])
+  looks <- monitor(os, design$events, targets)
+  cuts <- looks$dates
   p <- measure(simtrial::cut_data_by_date(pfs, cuts[1]), pfs_id)
   ia <- measure(simtrial::cut_data_by_date(os, cuts[1]), os_id)
   fa <- measure(simtrial::cut_data_by_date(os, cuts[2]), os_id)
   x <- rbind(c(p, ia), c(rep(1, 6), fa))
   colnames(x) <- ids
-  x
+  list(p = x, looks = looks)
 }
 
 set.seed(48057)
 nsim <- 100L
-sim <- replicate(nsim, draw_trial(main))
+sim <- replicate(nsim, draw_trial(main), simplify = FALSE)
 ```
 
 </details>
@@ -995,7 +1454,9 @@ knitr::kable(data.frame(
    caption = "Stand-alone PFS power at the OS interim. Events are expected counts within each comparison.")
 ```
 
-The High population has about 84% PFS power. Even strong effects
+H1 and H4 each have **`r as_percent(upper_prob(pfs_plan[[1]]))`**
+stand-alone PFS power. We accept this shortfall because OS determines
+the sample size. Even strong effects
 in Positive and All can fail to yield claims when the test in High
 does not pass. H6 has its own starting allocation.
 
@@ -1012,38 +1473,84 @@ share dropout and enrollment.
 First compare the analytical calculations with the same stand-alone
 tests on the simulated participants. Then apply the 14-node graph
 using the two sets of boundaries above. This includes both regimens,
-the NI tests at margin 1.20 and any PFS transfers. The graph retains
-the original planning approximation for correlations and its fixed
-60% interim fraction. The stand-alone tests use population-specific
-information at the planned cuts.
+the NI tests at margin 1.20 and any PFS transfers. In each trial we
+recalculate the OS cutoffs using the observed pair counts at the two
+common dates. Both methods use the same cohort, counts and dates.
 
 <details>
 <summary>Evaluate the 16,383 intersections for each simulated trial</summary>
 
 ```{r simulation-closure}
-# Compute crossings for the same 16,383 intersections in all trials.
-graph_rejections <- function(bounds, sim) {
-  first <- as.matrix(bounds[bounds$Analysis == 1, ids])
-  last <- as.matrix(bounds[bounds$Analysis == 2, ids])
-  stopifnot(identical(bounds$Hypotheses[bounds$Analysis == 1],
-                      bounds$Hypotheses[bounds$Analysis == 2]))
-  inside <- !is.na(first)
-  first[!inside] <- last[!inside] <- 0
-  crossed <- function(x, p) rowSums(x > 0 & sweep(x, 2, p, ">=")) > 0
-  apply(sim, 3, function(p) {
-    ia <- crossed(first, p[1, ])
-    fa <- ia | crossed(last, p[2, ])
-    c(colSums(inside[!ia, pfs_id, drop = FALSE]) == 0,
-      colSums(inside[!fa, os_id, drop = FALSE]) == 0)
-  })
+# A block crosses if its smallest observed p / reference limit is no
+# larger than the calibrated multiplier. For the final look, evaluate
+# find_xi() once at that ratio instead of solving for the multiplier.
+wp_crossings <- function(ref, corr, p) {
+  first <- ref$first[os_blocks$rows, sup]
+  last <- ref$last[os_blocks$rows, sup]
+  total <- rowSums(ref$budget[os_blocks$rows, sup])
+  hits <- matrix(FALSE, nrow(first), 2)
+  for (i in which(rowSums(first) > 0)) {
+    a <- which(first[i, ] > 0)
+    base <- first[i, a]
+    final <- last[i, a]
+    ia <- min(p[1, sup[a]] / base)
+    fa <- min(p[2, sup[a]] / final)
+    if (length(a) == 1) {
+      hits[i, ] <- c(ia <= 1, fa <= 1)
+      next
+    }
+    # The probability of a union is bounded by the largest marginal
+    # probability and the sum. Use these bounds to skip easy decisions.
+    spend <- sum(base)
+    if (ia <= 1) {
+      hits[i, 1] <- TRUE
+      next
+    }
+    prior <- NULL
+    if (ia * max(base) <= spend) {
+      prior <- inflate(base, spend, corr[a, a])
+      hits[i, 1] <- any(p[1, sup[a]] <= prior)
+      if (hits[i, 1]) next
+    }
+    if (fa * sum(final) <= total[i] - spend) {
+      hits[i, 2] <- TRUE
+    } else if (fa * max(final) <= total[i]) {
+      if (is.null(prior)) prior <- inflate(base, spend, corr[a, a])
+      both <- c(a, a + length(sup))
+      hits[i, 2] <- find_xi(total[i], prior, final, fa, corr[both, both],
+                            abseps = 1e-7) <= 0
+    }
+  }
+  hits[os_blocks$index, , drop = FALSE]
 }
-bonf_hits <- graph_rejections(bonferroni, sim)
-wp_hits <- graph_rejections(parametric, sim)
-marginal_hits <- vapply(names(groups), function(h) {
-  d <- main$powers[[h]]$bound
-  lim <- pnorm(d$z[d$bound == "upper"], lower.tail = FALSE)
-  colSums(sim[, h, ] <= lim) > 0
-}, logical(nsim))
+assess <- function(trial) {
+  p <- trial$p
+  x <- trial$looks
+  ref <- os_reference(x)
+  adjusted <- wp_crossings(ref, os_corr(x), p)
+  hit <- function(b, j, look) rowSums(b > 0 & sweep(b, 2, p[look, j], ">=")) > 0
+  reject <- function(wp) {
+    j <- if (wp) ni else os_id
+    ia <- hit(if (wp) pfs_wp else pfs_bonf, pfs_id, 1) | hit(ref$first[, j], j, 1)
+    if (wp) ia <- ia | adjusted[, 1]
+    fa <- ia | hit(ref$last[, j], j, 2)
+    if (wp) fa <- fa | adjusted[, 2]
+    c(colSums(member[!ia, pfs_id, drop = FALSE]) == 0,
+      colSums(member[!fa, os_id, drop = FALSE]) == 0)
+  }
+  marginal <- vapply(names(groups), function(h) {
+    lim <- os_limit(local_alpha, x$time[, h], x$actual[, h])
+    any(p[, h] <= lim)
+  }, logical(1))
+  c(marginal, reject(FALSE), reject(TRUE))
+}
+set.seed(5701)
+hits <- vapply(sim, assess, logical(31))
+marginal_hits <- hits[1:3, ]
+bonf_hits <- hits[3 + 1:14, ]
+wp_hits <- hits[17 + 1:14, ]
+rownames(marginal_hits) <- names(groups)
+rownames(bonf_hits) <- rownames(wp_hits) <- ids
 all_three <- function(x) colMeans(x[c("H7", "H8", "H10"), ]) == 1
 ```
 
@@ -1058,25 +1565,41 @@ stopifnot(
                  numeric(1)) - local_alpha) < 1e-5),
   all(os_power(main) >= .9), all(requirements(main) <= main$n),
   all(power_table$Joint >= power_table$Lower - 1e-5),
-  tail(power_table$Lower, 1) >= .9,
+  margin(n_block - 4) < 0, margin(n_block) >= 0,
+  main$n == 2960, names(which.max(requirements(main))) == "H10",
+  all(main$events == c(1235, 2058)), n_block == 2916,
+  all(planned_pair[2, ] == c(537, 930, 1569)),
+  all(abs(last_value(main$powers, "n") - c(777, 1332, 2220)) < 1e-6),
   all(pfs_plan[[1]]$analysis$time == main$times[1]),
-  all(is.finite(sim)), all(sim >= 0 & sim <= 1), all(sim[2, pfs_id, ] == 1)
+  all(vapply(sim, function(trial) {
+    p <- trial$p
+    x <- trial$looks
+    ready <- x$actual[2, ] >= targets[2, ]
+    all(is.finite(p)) && all(p >= 0 & p <= 1) && all(p[2, pfs_id] == 1) &&
+      x$pooled[1] == main$events[1] && x$pooled[2] >= main$events[2] &&
+      (all(ready[c("H7", "H8")]) || all(ready[c("H11", "H12")]))
+  }, logical(1)))
 )
-# Match the fast simulation calculation to the public closed test.
-check_hits <- function(bounds, hits, i) {
-  x <- data.frame(Analysis = 1:2, sim[, , i])
-  expected <- decide(bounds, x)
-  stopifnot(all(hits[, i] == (unlist(expected[2, ids]) == "Success")))
+# Compare the shortcut with the full closed test using this trial's bounds.
+check_hits <- function(i) {
+  x <- sim[[i]]$looks
+  ref <- os_reference(x)
+  b <- list(as_bounds(ref, pfs_bonf), as_bounds(os_adjust(ref, os_corr(x)), pfs_wp))
+  obs_i <- data.frame(Analysis = 1:2, sim[[i]]$p)
+  for (j in 1:2) {
+    expected <- decide(b[[j]], obs_i)
+    observed <- list(bonf_hits, wp_hits)[[j]][, i]
+    stopifnot(all(observed == (unlist(expected[2, ids]) == "Success")))
+  }
 }
-check_hits(parametric, wp_hits, 1)
-check_hits(bonferroni, bonf_hits, 1)
+check_hits(1)
 ```
 
 ```{r simulation-table, echo=FALSE}
 os_rates <- function(x) c(rowMeans(x[names(groups), ]), mean(all_three(x)))
 results <- rbind(
-  c(os_power(main), tail(power_table$Joint, 1)),
-  os_rates(t(marginal_hits)), os_rates(bonf_hits), os_rates(wp_hits)
+  c(os_power(main), power_table$Joint[selected]),
+  os_rates(marginal_hits), os_rates(bonf_hits), os_rates(wp_hits)
 )
 knitr::kable(data.frame(
   Method = c("Stand-alone, asymptotic", "Stand-alone, simulated",
@@ -1086,6 +1609,17 @@ knitr::kable(data.frame(
 ), col.names = c("Method", "H7", "H8", "H10", "All three"),
    caption = "OS power for regimen A. Both graphical procedures use the same simulated trials.")
 ```
+
+```{r cut-summary, echo=FALSE}
+final_n <- vapply(sim, function(z) z$looks$pooled[2], numeric(1))
+final_month <- vapply(sim, function(z) z$looks$dates[2], numeric(1))
+```
+
+The subgroup rule postponed the final cut beyond the pooled milestone
+in **`r sum(final_n > main$events[2])` of `r nsim`** simulations.
+The median time to the final cut was
+`r sprintf("%.1f", median(final_month))` months. The median number of
+pooled deaths at that cut was `r format(median(final_n), big.mark = ",")`.
 
 ```{r simulation-graph, echo=FALSE}
 knitr::kable(data.frame(
